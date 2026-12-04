@@ -299,7 +299,9 @@ esri-exporter facts:
 
 Clankers `global/AGENTS.md` "Memory": `memory/MEMORY.md` here, and `memory/local/` (gitignored) for
 facts that mustn't be committed. Read both indexes at the start of a session (`CLAUDE.md` imports
-them); never keep memory in a tool's own store.
+them). Never keep memory in a tool's own store: don't save to or rely on Codex memories, Copilot
+Memory, Claude Code's auto-memory folder or any other in-app memory or sidecar. When a tool offers
+to remember something, write it to `memory/` instead.
 
 ---
 
