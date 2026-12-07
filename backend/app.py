@@ -353,8 +353,8 @@ if FLASK_AVAILABLE:
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Unrecognized mode: ..." }
-        Returns 502: { "error": "WSDOT API request failed: <message>" }
-        Returns 500: { "error": "Failed to parse JSON: <message>" }
+        Returns 502: { "error": "WSDOT API request failed or returned an invalid response" }
+        Returns 504: { "error": "WSDOT request timed out; retry or narrow the date range" }
         """
         data = request.get_json() or {}
 
@@ -392,21 +392,21 @@ if FLASK_AVAILABLE:
         try:
             wsdot_resp = requests.get(_WSDOT_BASE_URL, params=wsdot_params, timeout=60)
             wsdot_resp.raise_for_status()
+        except requests.exceptions.Timeout:
+            return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
         except requests.exceptions.RequestException as e:
             return jsonify({"error": f"WSDOT API request failed: {str(e)}"}), 502
 
         try:
             fixed_json = fix_malformed_json(wsdot_resp.text)
-        except ValueError as e:
-            return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 500
-
-        try:
             records = json.loads(fixed_json)
-        except json.JSONDecodeError as e:
-            return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 500
+        except ValueError:
+            records = None
 
-        if not isinstance(records, list):
-            return jsonify({"error": "Failed to parse JSON: expected a list of records"}), 500
+        if not isinstance(records, list) or not all(isinstance(rec, dict) for rec in records):
+            if "timeout expired" in wsdot_resp.text.lower():
+                return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
+            return jsonify({"error": "WSDOT returned an invalid response. Please retry or narrow the date range."}), 502
 
         sql = generate_sql(records, mode, batch_size)
 
