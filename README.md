@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.13
+**Version:** 1.0.14
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-03 — Name the in-app memory stores
+
+- `AGENTS.md` "Memory" now names the stores agents must not use (Codex memories, Copilot Memory,
+  Claude Code's auto-memory folder, other in-app memory) and says to write to `memory/` instead (#69)
+- Bumped version to 1.0.14
 
 ### 2026-11-23 — Load the memory indexes
 
