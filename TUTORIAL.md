@@ -381,10 +381,10 @@ under-counts may indicate a failed or incomplete import batch.
 
 ## Troubleshooting
 
-### "Failed to parse JSON" or "WSDOT API request failed" error
+### WSDOT timeout, invalid response, or JSON parse error
 
 **Direct fetch path:** The WSDOT API may be temporarily unavailable or the date range
-may have returned an empty response. Try a narrower date range, or wait and retry.
+may have returned an invalid response or timed out. Try a narrower date range, or wait and retry.
 Use the DevTools fallback (see Stage 1) if the API is consistently unreachable.
 
 **`WSDOT API request failed: 404 Client Error`:** WSDOT has moved the endpoint. This

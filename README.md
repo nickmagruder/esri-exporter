@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.14
+**Version:** 1.0.15
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-07 — Surface WSDOT timeout errors
+
+- Return actionable JSON errors for WSDOT timeouts and invalid responses instead of opaque parse errors.
+- Raise the reference Gunicorn worker timeout to 120 seconds; set the same Start Command in the
+  Render dashboard because the live service does not use `render.yaml` (#72).
+- Bumped version to 1.0.15.
 
 ### 2026-12-03 — Name the in-app memory stores
 

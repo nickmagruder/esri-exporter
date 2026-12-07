@@ -192,6 +192,8 @@ Request:  application/json
 Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
 Response 502: { "error": "WSDOT API request failed: <message>" }
+Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
+Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 ```
 
 ---
@@ -265,6 +267,8 @@ WSDOT end-to-end tests stay manual.
   the file, and its env vars are not applied. Pin versions in ways Render reads directly:
   - Backend Python: `backend/.python-version`
   - Frontend Node: dashboard env var `NODE_VERSION=24`
+- Set the backend dashboard Start Command to `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`;
+  the reference `render.yaml` does not update the live service.
 - Static site build command (dashboard): `npm install && npm run build`; publish dir `dist`. The
   `/api/*` → backend rewrite is a **dashboard** rule.
 - The backend root `/` returns 404 (only `/api/...` routes exist). Render's deploy-time probe
