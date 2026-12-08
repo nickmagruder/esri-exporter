@@ -397,11 +397,11 @@ if FLASK_AVAILABLE:
             wsdot_resp = requests.get(_WSDOT_BASE_URL, params=wsdot_params, timeout=60)
             wsdot_resp.raise_for_status()
         except requests.exceptions.Timeout:
-            app.logger.warning("WSDOT request timed out (mode=%s)", mode)
+            app.logger.warning("WSDOT request timed out (rpt=%s)", rpt_name)
             return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
         except requests.exceptions.RequestException as e:
             # Log the details (they include the full WSDOT URL); return only a fixed message.
-            app.logger.warning("WSDOT request failed (mode=%s): %s", mode, e)
+            app.logger.warning("WSDOT request failed (rpt=%s): %r", rpt_name, e)
             status = getattr(getattr(e, "response", None), "status_code", None)
             suffix = f" (HTTP {status})" if status else ""
             return jsonify({"error": f"WSDOT API request failed{suffix}. Please retry."}), 502
@@ -410,13 +410,13 @@ if FLASK_AVAILABLE:
             fixed_json = fix_malformed_json(wsdot_resp.text)
             records = json.loads(fixed_json)
         except ValueError as e:
-            app.logger.warning("WSDOT response not parseable (mode=%s): %s", mode, e)
+            app.logger.warning("WSDOT response not parseable (rpt=%s): %r", rpt_name, e)
             records = None
 
         if not isinstance(records, list) or not all(isinstance(rec, dict) for rec in records):
             app.logger.warning(
-                "WSDOT returned an unusable payload (mode=%s, status=%s): %.200r",
-                mode, wsdot_resp.status_code, wsdot_resp.text,
+                "WSDOT returned an unusable payload (rpt=%s, status=%s): %.200r",
+                rpt_name, wsdot_resp.status_code, wsdot_resp.text,
             )
             # WSDOT reports SQL timeouts as HTTP 200 with an exception string, so match the
             # text. Only reached after the payload failed to parse as a list of records.
