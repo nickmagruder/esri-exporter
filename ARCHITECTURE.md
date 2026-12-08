@@ -449,6 +449,12 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
   - Python: `backend/.python-version` (3.14.3)
   - Node: `NODE_VERSION=24`, set in the static site's dashboard environment
 - Static site build command: `npm install && npm run build`; publish directory `dist`.
+- Set the backend's **Start Command** in the Render dashboard to
+  `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`. The 120-second worker timeout
+  leaves room for the WSDOT request's 60-second timeout and SQL generation; changing
+  `render.yaml` alone does not update the live service. The `requests` timeout applies per connect
+  and per read, not to total elapsed time, so a very slowly streaming response could still hit the
+  120-second worker kill and return a bare HTML 500.
 - The app calls the API through a **dashboard rewrite** on the static site: `/api/*` →
   `https://esri-exporter.onrender.com/api/*`. In local dev, Vite's proxy does the same.
 - The API has no route at `/`, so the backend root URL returns 404. That's expected; use `GET /api`
@@ -500,7 +506,9 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 
 **Response 400:** `{ "error": "Missing required field: mode" }`
 
-**Response 502:** `{ "error": "WSDOT API request failed: <message>" }`
+**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
+
+**Response 504:** WSDOT timed out; retry or narrow the date range.
 
 ### New: `POST /api/generate-sql` (fallback — file/paste upload)
 

@@ -10,7 +10,10 @@ Or directly:
 
 import os
 import json
-from app import fix_malformed_json, generate_sql
+from unittest.mock import Mock, patch
+
+import requests
+from app import app, fix_malformed_json, generate_sql
 
 SAMPLE_FILE = os.path.join(os.path.dirname(__file__), "seattle short.txt")
 
@@ -364,6 +367,78 @@ def test_generate_sql_cross_report_duplicate_guarded_upsert():
     assert "'Pedestrian')" in ped_sql
     assert f"'{known_crn}'," in bic_sql
     assert "'Bicyclist')" in bic_sql
+
+
+def test_fetch_reports_wsdot_timeout():
+    exception = (
+        "System.AggregateException: One or more errors occurred. ---> "
+        "System.Data.SqlClient.SqlException: Execution Timeout Expired. "
+        "private upstream details"
+    )
+    for body in (json.dumps(exception), exception):
+        response = Mock(text=body)
+        with patch("app.requests.get", return_value=response):
+            result = app.test_client().post(
+                "/api/fetch-and-generate-sql",
+                json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"},
+            )
+        assert result.status_code == 504
+        assert result.is_json
+        assert "timed out" in result.json["error"]
+        assert "retry" in result.json["error"].lower()
+        assert "narrow" in result.json["error"].lower()
+        assert "private upstream details" not in result.json["error"]
+
+
+def test_fetch_rejects_invalid_wsdot_responses():
+    for body in ("not JSON", '{"error": "upstream failure"}', '"unexpected"', "[1]", '[{"ColliRptNum": "1"}, 1]'):
+        response = Mock(text=body)
+        with patch("app.requests.get", return_value=response):
+            result = app.test_client().post(
+                "/api/fetch-and-generate-sql",
+                json={"mode": "Bicyclist", "start_date": "20250101", "end_date": "20251231"},
+            )
+        assert result.status_code == 502
+        assert result.is_json
+        assert "WSDOT" in result.json["error"]
+        assert "retry" in result.json["error"].lower()
+        assert "Failed to parse JSON" not in result.json["error"]
+
+
+def test_fetch_handles_request_timeout_and_valid_payloads():
+    request_data = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    with patch("app.requests.get", side_effect=requests.exceptions.Timeout):
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
+    assert result.status_code == 504
+    assert "timed out" in result.json["error"]
+    assert "narrow" in result.json["error"].lower()
+
+    for body in (json.dumps([{"ColliRptNum": "123"}]), json.dumps(json.dumps([{"ColliRptNum": "123"}])), "[]"):
+        response = Mock(text=body)
+        with patch("app.requests.get", return_value=response):
+            result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
+        assert result.status_code == 200
+        assert result.headers["Content-Disposition"].startswith("attachment;")
+        assert b"-- CrashMap Data Import" in result.data
+
+
+def test_fetch_request_errors_do_not_leak_details():
+    request_data = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    secret = "https://remoteapps.wsdot.wa.gov/private-host-detail"
+
+    with patch("app.requests.get", side_effect=requests.exceptions.ConnectionError(secret)):
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
+    assert result.status_code == 502
+    assert result.json["error"] == "WSDOT API request failed. Please retry."
+    assert secret not in result.get_data(as_text=True)
+
+    response = Mock(status_code=503, text="")
+    response.raise_for_status.side_effect = requests.exceptions.HTTPError(secret, response=response)
+    with patch("app.requests.get", return_value=response):
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
+    assert result.status_code == 502
+    assert "HTTP 503" in result.json["error"]
+    assert secret not in result.get_data(as_text=True)
 
 
 # ---------------------------------------------------------------------------
