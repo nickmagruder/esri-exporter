@@ -387,7 +387,7 @@ under-counts may indicate a failed or incomplete import batch.
 may have returned an invalid response or timed out. Try a narrower date range, or wait and retry.
 Use the DevTools fallback (see Stage 1) if the API is consistently unreachable.
 
-**`WSDOT API request failed: 404 Client Error`:** WSDOT has moved the endpoint. This
+**`WSDOT API request failed (HTTP 404)`:** WSDOT has moved the endpoint. This
 happened in 2026, when `CrashDataPortalService.svc/REST/` became
 `Api/CrashDataPortalService/`. Retrying won't help. To find the new URL, see
 "Endpoint history" in `ARCHITECTURE.md` §2. Then update `_WSDOT_BASE_URL` in

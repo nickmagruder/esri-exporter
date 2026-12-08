@@ -353,8 +353,12 @@ if FLASK_AVAILABLE:
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Unrecognized mode: ..." }
-        Returns 502: { "error": "WSDOT API request failed or returned an invalid response" }
-        Returns 504: { "error": "WSDOT request timed out; retry or narrow the date range" }
+        Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
+                     (HTTP status shown only when WSDOT answered; otherwise no suffix)
+        Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
+        Returns 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
+
+        Exception details and upstream bodies are logged server-side, never returned.
         """
         data = request.get_json() or {}
 
@@ -393,17 +397,29 @@ if FLASK_AVAILABLE:
             wsdot_resp = requests.get(_WSDOT_BASE_URL, params=wsdot_params, timeout=60)
             wsdot_resp.raise_for_status()
         except requests.exceptions.Timeout:
+            app.logger.warning("WSDOT request timed out (mode=%s)", mode)
             return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
         except requests.exceptions.RequestException as e:
-            return jsonify({"error": f"WSDOT API request failed: {str(e)}"}), 502
+            # Log the details (they include the full WSDOT URL); return only a fixed message.
+            app.logger.warning("WSDOT request failed (mode=%s): %s", mode, e)
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            suffix = f" (HTTP {status})" if status else ""
+            return jsonify({"error": f"WSDOT API request failed{suffix}. Please retry."}), 502
 
         try:
             fixed_json = fix_malformed_json(wsdot_resp.text)
             records = json.loads(fixed_json)
-        except ValueError:
+        except ValueError as e:
+            app.logger.warning("WSDOT response not parseable (mode=%s): %s", mode, e)
             records = None
 
         if not isinstance(records, list) or not all(isinstance(rec, dict) for rec in records):
+            app.logger.warning(
+                "WSDOT returned an unusable payload (mode=%s, status=%s): %.200r",
+                mode, wsdot_resp.status_code, wsdot_resp.text,
+            )
+            # WSDOT reports SQL timeouts as HTTP 200 with an exception string, so match the
+            # text. Only reached after the payload failed to parse as a list of records.
             if "timeout expired" in wsdot_resp.text.lower():
                 return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
             return jsonify({"error": "WSDOT returned an invalid response. Please retry or narrow the date range."}), 502

@@ -138,6 +138,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - Return actionable JSON errors for WSDOT timeouts and invalid responses instead of opaque parse errors.
 - Raise the reference Gunicorn worker timeout to 120 seconds; set the same Start Command in the
   Render dashboard because the live service does not use `render.yaml` (#72).
+- WSDOT request failures now return a fixed message (HTTP status only), logging details server-side
+  instead of echoing exception text to clients; added tests for connection errors, HTTP 5xx and mixed payloads.
 - Bumped version to 1.0.15.
 
 ### 2026-12-03 — Name the in-app memory stores
