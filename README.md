@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.15
+**Version:** 1.0.16
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-21 — Raise the PR size warning to 1,000 lines
+
+- Re-synced the change guards from clankers [#214](https://github.com/nickmagruder/clankers/pull/214): CI warns above 1,000 changed lines instead of 400,
+  since PR size is now set when issues and plans are written. Bumped version to 1.0.16.
 
 ### 2026-12-07 — Surface WSDOT timeout errors
 
