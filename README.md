@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.16
+**Version:** 1.0.17
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-23 — Lint Markdown in CI
+
+- CI's new `markdown` job runs `markdownlint-cli2` 0.25.0 on the tracked Markdown, with rules
+  from clankers in `.markdownlint-cli2.jsonc`; run it locally with `npm run lint:md` (#86).
+- Fixed the adjacent-blockquote error in `TUTORIAL.md` and four bold lines used as headings in
+  `DEPENDENCY_UPGRADE_PLAN.md`. Bumped version to 1.0.17.
 
 ### 2026-12-21 — Raise the PR size warning to 1,000 lines
 
