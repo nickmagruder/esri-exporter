@@ -58,3 +58,24 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
           ruff check .
           pytest -W error test_json_fixer.py --cov=. --cov-report=term
+
+  markdown:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # markdownlint-cli2 is pinned in package.json; rules in .markdownlint-cli2.jsonc.
+      - name: Markdown lint
+        run: |
+          npm ci --ignore-scripts
+          npm run lint:md

@@ -1,0 +1,17 @@
+{
+  // markdownlint config (used locally and in CI), based on clankers'.
+  // Skip what git ignores (venvs, memory/local/), so local runs match CI.
+  "gitignore": true,
+  "config": {
+    "default": true,
+    // Prose is wrapped by hand or not at all; long table rows are normal.
+    "MD013": false,
+    // Repeated headings are fine in different sections (e.g. changelog entries).
+    "MD024": { "siblings_only": true },
+    // Files such as the PR template and CLAUDE.md needn't open with an H1.
+    "MD041": false,
+    // Table pipe spacing is style only. Formatting choices belong to issue #51.
+    "MD060": false
+  },
+  "ignores": ["**/node_modules/**"]
+}

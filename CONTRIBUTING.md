@@ -17,7 +17,8 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
   `TUTORIAL.md`, `AGENTS.md`).
 - **CI must pass** (`check`: frontend lint with zero warnings, knip,
   typecheck and build; backend ruff and unit tests with a coverage report;
-  the repo tooling tests and change guards). CodeQL and dependency review
+  the repo tooling tests and change guards), as must `markdown`
+  (`npm run lint:md` at the root). CodeQL and dependency review
   scan every PR. Every PR gets an AI review from a reviewer other than its
   author (whichever is the best choice at the time); address or answer its
   comments before merging.

@@ -10,11 +10,13 @@
   "scripts": {
     "test": "vitest run scripts",
     "guards": "node scripts/change-guards.ts",
+    "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "prepare": "husky"
   },
   "devDependencies": {
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
+    "markdownlint-cli2": "0.25.0",
     "vitest": "^5.1.2"
   }
 }

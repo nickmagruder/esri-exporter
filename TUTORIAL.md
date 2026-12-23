@@ -126,6 +126,8 @@ For the initial 10-year backfill, run the import separately for each year range 
 > **Tip:** For the initial backfill, run Pedestrian for all 10 years first, then Bicyclist, to
 > make the priority rule easy to follow while validating the import.
 
+<!-- -->
+
 > **WSDOT revises past data.** Late-filed crash reports keep arriving for months. For example,
 > WSDOT returned 2,205 pedestrian crashes for 2025 in Nov 2026, vs 2,037 at the Feb 2026
 > backfill. Re-running an earlier period refreshes matching-mode records and adds new ones.

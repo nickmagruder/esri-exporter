@@ -139,7 +139,7 @@ The diff must be empty. Don't commit these files. Add `.sql-*.sql` to `.gitignor
 
 ### Phase 1: Safe patch and minor bumps
 
-**1a. Backend** (`requirements.txt`)
+#### 1a. Backend (`requirements.txt`)
 
 ```text
 Flask==2.3.3          # last 2.3.x, stays on the 2.x line for now
@@ -151,7 +151,7 @@ Werkzeug==3.1.9       # new explicit pin to stop dev/prod drift
 
 Optional: add `backend/requirements-dev.txt` containing `-r requirements.txt` and `pytest==9.2.0`.
 
-**1b. Frontend**
+#### 1b. Frontend
 
 ```bash
 npm uninstall react-router-dom export-from-json json-to-csv-export
@@ -297,7 +297,7 @@ npm install -D typescript@~6.0.3
 
 This requires Phase 2, because Node must be ^20.19 or ≥22.12 on Render. Do it as two commits so a failure points to one bundler change.
 
-**8a. Vite 7**
+#### 8a. Vite 7
 
 ```bash
 npm install -D vite@^7.3.8 @vitejs/plugin-react@^5.2.0
@@ -305,7 +305,7 @@ npm install -D vite@^7.3.8 @vitejs/plugin-react@^5.2.0
 
 Vite 7 changes the default build target to `baseline-widely-available` and removes the Sass legacy API and `splitVendorChunkPlugin`. Neither is used. `vite.config.ts` doesn't change.
 
-**8b. Vite 8**
+#### 8b. Vite 8
 
 ```bash
 npm install -D vite@^8.3.8 @vitejs/plugin-react@^6.3.0
