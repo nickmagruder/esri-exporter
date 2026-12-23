@@ -174,10 +174,11 @@ Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatte
 Request:  multipart/form-data
   file:        <.txt upload>  (fallback path)
   mode:        "Pedestrian" | "Bicyclist" | <other>
-  batch_size:  500 (optional)
+  batch_size:  500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 500: { "error": "Failed to parse JSON: <message>" }
 ```
 
@@ -187,11 +188,13 @@ Response 500: { "error": "Failed to parse JSON: <message>" }
 Request:  application/json
   mode:          "Pedestrian" | "Bicyclist" | <other>
   start_date:    "YYYYMMDD"
-  end_date:      "YYYYMMDD"
-  batch_size:    500 (optional)
+  end_date:      "YYYYMMDD" (not before start_date)
+  batch_size:    500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Invalid <start_date|end_date|batch_size>: <what was expected>" }
+Response 400: { "error": "start_date must not be after end_date" }
 Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }   (no suffix without a response)
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }

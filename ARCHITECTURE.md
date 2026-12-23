@@ -493,7 +493,7 @@ Calls the WSDOT API from the backend — no file upload needed.
 | `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or other |
 | `start_date` | String | Yes | `YYYYMMDD` — e.g. `"20250101"` |
 | `end_date` | String | Yes | `YYYYMMDD` — e.g. `"20251231"` |
-| `batch_size` | Integer | No | Rows per INSERT (default: 500) |
+| `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:**
 
@@ -504,7 +504,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming an invalid `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
 
@@ -520,11 +520,11 @@ For cases where direct API fetch is unavailable.
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
 | `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or other |
-| `batch_size` | Integer | No | Rows per INSERT (default: 500) |
+| `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:** Same `.sql` file download as primary endpoint.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `batch_size`.
 
 **Response 500:** `{ "error": "Failed to parse JSON: <message>" }`
 
