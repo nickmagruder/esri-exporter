@@ -504,7 +504,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming an invalid `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or unrecognized), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
 
@@ -524,7 +524,7 @@ For cases where direct API fetch is unavailable.
 
 **Response 200:** Same `.sql` file download as primary endpoint.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline) or `batch_size`.
 
 **Response 500:** `{ "error": "Failed to parse JSON: <message>" }`
 
