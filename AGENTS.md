@@ -167,7 +167,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 ```
 
 Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatted" }`.
-A body that isn't a JSON object returns 400.
+Valid JSON that isn't an object returns 400.
 
 ### `POST /api/generate-sql` (implemented)
 
