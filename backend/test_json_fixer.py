@@ -520,10 +520,12 @@ def test_fetch_rejects_invalid_batch_size(value):
     mock_get.assert_not_called()
 
 
-@pytest.mark.parametrize("value", [None, "", 1, 5000, "1", "5000"])
-def test_fetch_accepts_batch_size_boundaries_and_default(value):
-    result, _ = _post_fetch(batch_size=value)
+@pytest.mark.parametrize("value, parsed", [(None, 500), ("", 500), (1, 1), (5000, 5000), ("1", 1), ("5000", 5000)])
+def test_fetch_accepts_batch_size_boundaries_and_default(value, parsed):
+    with patch("app.generate_sql", wraps=generate_sql) as spy:
+        result, _ = _post_fetch(batch_size=value)
     assert result.status_code == 200
+    assert spy.call_args.args[2] == parsed
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "5001", "abc", "2.5"])
@@ -533,10 +535,12 @@ def test_upload_rejects_invalid_batch_size(value):
     assert result.json["error"] == "Invalid batch_size: expected a whole number from 1 to 5000"
 
 
-@pytest.mark.parametrize("value, statements", [(None, 1), ("", 1), ("1", 2), ("5000", 1)])
-def test_upload_accepts_batch_size_boundaries_and_default(value, statements):
-    result = _post_upload(value)
+@pytest.mark.parametrize("value, parsed, statements", [(None, 500, 1), ("", 500, 1), ("1", 1, 2), ("5000", 5000, 1)])
+def test_upload_accepts_batch_size_boundaries_and_default(value, parsed, statements):
+    with patch("app.generate_sql", wraps=generate_sql) as spy:
+        result = _post_upload(value)
     assert result.status_code == 200
+    assert spy.call_args.args[2] == parsed
     assert result.get_data(as_text=True).count("INSERT INTO crashdata") == statements
 
 
