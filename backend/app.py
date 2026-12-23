@@ -10,6 +10,7 @@ except ImportError:
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 
 def fix_malformed_json(malformed_json_string):
@@ -213,6 +214,39 @@ def generate_sql(records, mode, batch_size=500):
     return "".join(parts)
 
 
+DEFAULT_BATCH_SIZE = 500
+MAX_BATCH_SIZE = 5000
+_BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
+
+
+def parse_batch_size(value):
+    """
+    Return the rows per INSERT from a request value; a missing or blank value means the default.
+
+    Returns None for anything that is not a whole number from 1 to MAX_BATCH_SIZE.
+    """
+    if value is None or value == "":
+        return DEFAULT_BATCH_SIZE
+    # int() would also truncate 2.5, accept True and read "1_000", so check the type and digits first.
+    # The length cap keeps int() away from huge digit strings, which it refuses to convert.
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,9}", value.strip()):
+        value = int(value)
+    if type(value) is not int or not 1 <= value <= MAX_BATCH_SIZE:
+        return None
+    return value
+
+
+def parse_api_date(value):
+    """Return a YYYYMMDD request value as a date, or None if it isn't one."""
+    # strptime alone accepts short and non-ASCII digit strings, so require eight ASCII digits first.
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{8}", value):
+        try:
+            return datetime.strptime(value, "%Y%m%d").date()
+        except ValueError:
+            return None
+    return None
+
+
 if FLASK_AVAILABLE:
     app = Flask(__name__)
     
@@ -281,10 +315,11 @@ if FLASK_AVAILABLE:
         Form fields:
           file        - .txt file containing the raw WSDOT API response (required)
           mode        - "Pedestrian" | "Bicyclist" | <other> (required)
-          batch_size  - rows per INSERT statement (optional, default 500)
+          batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
+        Returns 400: { "error": "Invalid batch_size: ..." }
         Returns 500: { "error": "Failed to parse JSON: <message>" }
         """
         mode = request.form.get("mode", "").strip()
@@ -294,10 +329,9 @@ if FLASK_AVAILABLE:
         if "file" not in request.files or request.files["file"].filename == "":
             return jsonify({"error": "Missing required field: file"}), 400
 
-        try:
-            batch_size = int(request.form.get("batch_size", 500))
-        except (ValueError, TypeError):
-            batch_size = 500
+        batch_size = parse_batch_size(request.form.get("batch_size"))
+        if batch_size is None:
+            return jsonify({"error": _BATCH_SIZE_ERROR}), 400
 
         uploaded_file = request.files["file"]
         try:
@@ -347,12 +381,14 @@ if FLASK_AVAILABLE:
         Request: application/json
           mode        - "Pedestrian" | "Bicyclist" (required)
           start_date  - "YYYYMMDD" (required)
-          end_date    - "YYYYMMDD" (required)
-          batch_size  - rows per INSERT statement (optional, default 500)
+          end_date    - "YYYYMMDD" (required, not before start_date)
+          batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Unrecognized mode: ..." }
+        Returns 400: { "error": "Invalid <start_date|end_date|batch_size>: ..." }
+        Returns 400: { "error": "start_date must not be after end_date" }
         Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
         Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
@@ -366,22 +402,36 @@ if FLASK_AVAILABLE:
         if not mode:
             return jsonify({"error": "Missing required field: mode"}), 400
 
-        start_date = data.get("start_date", "").strip()
-        if not start_date:
+        start_date = data.get("start_date")
+        if isinstance(start_date, str):
+            start_date = start_date.strip()
+        if start_date is None or start_date == "":
             return jsonify({"error": "Missing required field: start_date"}), 400
 
-        end_date = data.get("end_date", "").strip()
-        if not end_date:
+        end_date = data.get("end_date")
+        if isinstance(end_date, str):
+            end_date = end_date.strip()
+        if end_date is None or end_date == "":
             return jsonify({"error": "Missing required field: end_date"}), 400
 
         rpt_name = _WSDOT_RPT_NAME.get(mode)
         if rpt_name is None:
             return jsonify({"error": f"Unrecognized mode: '{mode}'. Must be 'Pedestrian' or 'Bicyclist'"}), 400
 
-        try:
-            batch_size = int(data.get("batch_size", 500))
-        except (ValueError, TypeError):
-            batch_size = 500
+        first_day = parse_api_date(start_date)
+        if first_day is None:
+            return jsonify({"error": "Invalid start_date: expected a real date in YYYYMMDD format"}), 400
+
+        last_day = parse_api_date(end_date)
+        if last_day is None:
+            return jsonify({"error": "Invalid end_date: expected a real date in YYYYMMDD format"}), 400
+
+        batch_size = parse_batch_size(data.get("batch_size"))
+        if batch_size is None:
+            return jsonify({"error": _BATCH_SIZE_ERROR}), 400
+
+        if first_day > last_day:
+            return jsonify({"error": "start_date must not be after end_date"}), 400
 
         wsdot_params = {
             "rptCategory": "Pedestrians and Pedacyclists",

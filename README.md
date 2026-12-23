@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.17
+**Version:** 1.0.18
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-23 — Validate dates and batch size
+
+- `POST /api/fetch-and-generate-sql` returns 400 for a `start_date` or `end_date` that isn't a real
+  `YYYYMMDD` date, and for a start after the end (#52).
+- It and `POST /api/generate-sql` return 400 for a `batch_size` that isn't a whole number from 1 to
+  5000, instead of falling back to 500 or passing it on. Leaving it out still means 500. Bumped
+  version to 1.0.18.
 
 ### 2026-12-23 — Lint Markdown in CI
 

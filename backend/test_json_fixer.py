@@ -8,10 +8,12 @@ Or directly:
     python test_json_fixer.py
 """
 
+import io
 import os
 import json
 from unittest.mock import Mock, patch
 
+import pytest
 import requests
 from app import app, fix_malformed_json, generate_sql
 
@@ -439,6 +441,103 @@ def test_fetch_request_errors_do_not_leak_details():
     assert result.status_code == 502
     assert "HTTP 503" in result.json["error"]
     assert secret not in result.get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------
+# Request validation tests
+# ---------------------------------------------------------------------------
+
+def _post_fetch(**overrides):
+    """POST to the fetch endpoint with WSDOT mocked; returns (response, mock_get)."""
+    body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231", **overrides}
+    with patch("app.requests.get", return_value=Mock(text='[{"ColliRptNum": "1"}]')) as mock_get:
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
+    return result, mock_get
+
+
+def _post_upload(batch_size):
+    """POST a two-record file to the upload endpoint."""
+    records = '[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'
+    form = {"mode": "Pedestrian", "file": (io.BytesIO(records.encode()), "data.txt")}
+    if batch_size is not None:
+        form["batch_size"] = batch_size
+    return app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
+
+
+@pytest.mark.parametrize("field", ["start_date", "end_date"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2025-01-01",
+        "2025011",
+        "202501011",
+        "2025 1 1",
+        "abcdefgh",
+        "20251301",
+        "20250230",
+        "20250229",
+        "00000101",
+        "２０２５０１０１",
+        20250101,
+    ],
+)
+def test_fetch_rejects_invalid_dates(field, value):
+    result, mock_get = _post_fetch(**{field: value})
+    assert result.status_code == 400
+    assert result.json["error"] == f"Invalid {field}: expected a real date in YYYYMMDD format"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("field", ["start_date", "end_date"])
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_fetch_reports_missing_dates(field, value):
+    result, mock_get = _post_fetch(**{field: value})
+    assert result.status_code == 400
+    assert result.json["error"] == f"Missing required field: {field}"
+    mock_get.assert_not_called()
+
+
+def test_fetch_rejects_start_after_end():
+    result, mock_get = _post_fetch(start_date="20250102", end_date="20250101")
+    assert result.status_code == 400
+    assert result.json["error"] == "start_date must not be after end_date"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("start, end", [("20250101", "20250101"), ("20240229", "20240301")])
+def test_fetch_accepts_boundary_dates(start, end):
+    result, mock_get = _post_fetch(start_date=start, end_date=end)
+    assert result.status_code == 200
+    params = mock_get.call_args.kwargs["params"]
+    assert (params["reportStartDate"], params["reportEndDate"]) == (start, end)
+
+
+@pytest.mark.parametrize("value", [0, -1, 5001, 2.5, 500.0, True, "0", "-1", "5001", "abc", "1.5", "1_000", "9" * 5000, [500]])
+def test_fetch_rejects_invalid_batch_size(value):
+    result, mock_get = _post_fetch(batch_size=value)
+    assert result.status_code == 400
+    assert result.json["error"] == "Invalid batch_size: expected a whole number from 1 to 5000"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [None, "", 1, 5000, "1", "5000"])
+def test_fetch_accepts_batch_size_boundaries_and_default(value):
+    result, _ = _post_fetch(batch_size=value)
+    assert result.status_code == 200
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "5001", "abc", "2.5"])
+def test_upload_rejects_invalid_batch_size(value):
+    result = _post_upload(value)
+    assert result.status_code == 400
+    assert result.json["error"] == "Invalid batch_size: expected a whole number from 1 to 5000"
+
+
+@pytest.mark.parametrize("value, statements", [(None, 1), ("", 1), ("1", 2), ("5000", 1)])
+def test_upload_accepts_batch_size_boundaries_and_default(value, statements):
+    result = _post_upload(value)
+    assert result.status_code == 200
+    assert result.get_data(as_text=True).count("INSERT INTO crashdata") == statements
 
 
 # ---------------------------------------------------------------------------
