@@ -216,6 +216,7 @@ def generate_sql(records, mode, batch_size=500):
 
 DEFAULT_BATCH_SIZE = 500
 MAX_BATCH_SIZE = 5000
+_JSON_OBJECT_ERROR = "Request body must be a JSON object"
 _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
 
 
@@ -281,8 +282,10 @@ if FLASK_AVAILABLE:
         """
         try:
             request_data = request.get_json()
+            if not isinstance(request_data, dict):
+                return jsonify({"error": _JSON_OBJECT_ERROR}), 400
 
-            if not request_data or "malformed_json" not in request_data:
+            if "malformed_json" not in request_data:
                 return (
                     jsonify(
                         {"error": "Missing 'malformed_json' field in request body"}
@@ -319,12 +322,15 @@ if FLASK_AVAILABLE:
 
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
-        Returns 400: { "error": "Invalid batch_size: ..." }
+        Returns 400: { "error": "Invalid <mode|batch_size>: ..." }
         Returns 500: { "error": "Failed to parse JSON: <message>" }
         """
         mode = request.form.get("mode", "").strip()
         if not mode:
             return jsonify({"error": "Missing required field: mode"}), 400
+        # The mode goes into a "--" SQL comment and the filename header; a newline would end either one.
+        if "\n" in mode or "\r" in mode:
+            return jsonify({"error": "Invalid mode: must not contain a newline"}), 400
 
         if "file" not in request.files or request.files["file"].filename == "":
             return jsonify({"error": "Missing required field: file"}), 400
@@ -385,9 +391,10 @@ if FLASK_AVAILABLE:
           batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
+        Returns 400: { "error": "Request body must be a JSON object" }
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Unrecognized mode: ..." }
-        Returns 400: { "error": "Invalid <start_date|end_date|batch_size>: ..." }
+        Returns 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: ..." }
         Returns 400: { "error": "start_date must not be after end_date" }
         Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
@@ -396,9 +403,14 @@ if FLASK_AVAILABLE:
 
         Exception details and upstream bodies are logged server-side, never returned.
         """
-        data = request.get_json() or {}
+        data = request.get_json()
+        if not isinstance(data, dict):
+            return jsonify({"error": _JSON_OBJECT_ERROR}), 400
 
-        mode = data.get("mode", "").strip()
+        mode = data.get("mode")
+        if mode is not None and not isinstance(mode, str):
+            return jsonify({"error": "Invalid mode: expected a string"}), 400
+        mode = (mode or "").strip()
         if not mode:
             return jsonify({"error": "Missing required field: mode"}), 400
 

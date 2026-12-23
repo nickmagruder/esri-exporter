@@ -455,13 +455,74 @@ def _post_fetch(**overrides):
     return result, mock_get
 
 
-def _post_upload(batch_size):
+def _post_upload(batch_size=None, mode="Pedestrian"):
     """POST a two-record file to the upload endpoint."""
     records = '[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'
-    form = {"mode": "Pedestrian", "file": (io.BytesIO(records.encode()), "data.txt")}
+    form = {"mode": mode, "file": (io.BytesIO(records.encode()), "data.txt")}
     if batch_size is not None:
         form["batch_size"] = batch_size
     return app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
+
+
+@pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
+@pytest.mark.parametrize("body", ["[1]", "[]", '["malformed_json"]', '"x"', '"malformed_json"', "5", "0", "true", "false", "null"])
+def test_json_endpoints_reject_non_object_bodies(endpoint, body):
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "Request body must be a JSON object"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint, field", [("/api/fetch-and-generate-sql", "mode"), ("/api/fix-json", "malformed_json")])
+def test_json_endpoints_report_missing_field_for_empty_object(endpoint, field):
+    result = app.test_client().post(endpoint, json={})
+    assert result.status_code == 400
+    assert "Missing" in result.json["error"]
+    assert field in result.json["error"]
+
+
+@pytest.mark.parametrize("value", [5, 0, 1.5, True, False, ["Pedestrian"], [], {"name": "Pedestrian"}, {}])
+def test_fetch_rejects_non_string_mode(value):
+    result, mock_get = _post_fetch(mode=value)
+    assert result.status_code == 400
+    assert result.json["error"] == "Invalid mode: expected a string"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_fetch_reports_missing_mode(value):
+    result, mock_get = _post_fetch(mode=value)
+    assert result.status_code == 400
+    assert result.json["error"] == "Missing required field: mode"
+    mock_get.assert_not_called()
+
+
+def test_fetch_rejects_newline_in_mode():
+    result, mock_get = _post_fetch(mode="Pedestrian\nBicyclist")
+    assert result.status_code == 400
+    assert result.json["error"].startswith("Unrecognized mode")
+    mock_get.assert_not_called()
+
+
+def test_fetch_still_trims_mode():
+    result, _ = _post_fetch(mode=" Bicyclist\n")
+    assert result.status_code == 200
+    assert "-- Mode: Bicyclist\n" in result.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r", "\r\n"])
+def test_upload_rejects_newline_in_mode(newline):
+    result = _post_upload(mode=f"Pedestrian{newline}DROP TABLE crashdata;")
+    assert result.status_code == 400
+    assert result.json["error"] == "Invalid mode: must not contain a newline"
+
+
+@pytest.mark.parametrize("value, mode", [("Pedestrian", "Pedestrian"), (" Bicyclist\r\n", "Bicyclist"), ("Motor Vehicle", "Motor Vehicle")])
+def test_upload_accepts_single_line_modes(value, mode):
+    result = _post_upload(mode=value)
+    assert result.status_code == 200
+    assert f"-- Mode: {mode}\n" in result.get_data(as_text=True)
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])
