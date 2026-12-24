@@ -78,9 +78,15 @@ handles all unwrapping and is not modified during the pipeline refactor.
 
 ### SQL Output Strategy
 
-- All inserts use `ON CONFLICT ("ColliRptNum") DO NOTHING` — non-destructive and idempotent
-- **Pedestrian imports always run first**, then bicyclist. This resolves cross-report
-  duplicates in favor of the pedestrian record (authoritative by convention).
+- All inserts use a guarded upsert: `ON CONFLICT ("ColliRptNum") DO UPDATE SET` every inserted
+  column, `WHERE crashdata."Mode" = EXCLUDED."Mode" OR EXCLUDED."Mode" = 'Pedestrian'`.
+  Re-running a file is safe, and re-importing a period refreshes its same-mode rows with
+  WSDOT's current values.
+- **The Pedestrian record is authoritative** for a crash in both reports, whichever file runs
+  first: a Pedestrian row replaces the existing row, and a row in any other mode never replaces
+  one in a different mode.
+- A `ColliRptNum` repeated in the source starts a new `INSERT`, because PostgreSQL rejects an
+  upsert that updates the same row twice.
 - No direct database connection from the pipeline. The operator runs the `.sql` file
   via `psql` or a GUI tool against the Render PostgreSQL database.
 
@@ -367,7 +373,8 @@ Done in v1.0.1–v1.0.7 (PRs #39, #42–#46, issue #38). See `DEPENDENCY_UPGRADE
 - [ ] Fix stale `frontend/index.html` metadata: `<meta name="description">` still says
   "Tailwind CSS, DaisyUI, and Flask for cost estimation"
 - [ ] Re-run the 2025 import (both modes). As of 2026-11-16, WSDOT returns 2,205 pedestrian
-  crashes for 2025, vs 2,037 in the Feb 2026 backfill (late reports). `DO NOTHING` makes this safe.
+  crashes for 2025, vs 2,037 in the Feb 2026 backfill (late reports). The guarded upsert
+  adds the new crashes and refreshes the existing same-mode rows.
   Records WSDOT later removes are never deleted by the pipeline.
 - [ ] Close issue #38. Optionally open an issue to track the deferred TypeScript 7 / Python 3.15
   upgrades.
@@ -407,9 +414,10 @@ They must be refreshed manually after every import. See `TUTORIAL.md` for the fu
 
 - **Do NOT add a direct database connection** to the pipeline. Output is always a `.sql` file.
 - **Do NOT modify `fix_malformed_json()`** — it is stable and tested. Build on top of it.
-- **Always use `ON CONFLICT DO NOTHING`**, not `DO UPDATE SET`. Existing records are never
-  overwritten by the pipeline.
-- **Pedestrian imports always run before bicyclist** — this is an operator workflow
-  requirement, not enforced by code. Document it clearly; do not try to auto-detect order.
+- **Always keep the guard on the upsert**: `ON CONFLICT ("ColliRptNum") DO UPDATE SET ...` with
+  `WHERE crashdata."Mode" = EXCLUDED."Mode" OR EXCLUDED."Mode" = 'Pedestrian'`. Without it, a
+  Bicyclist import would overwrite Pedestrian records.
+- **Import order doesn't matter** — the guard enforces Pedestrian priority in the SQL. Do not add
+  code that detects or depends on the order.
 - **CrashMap column names are double-quoted PascalCase** in all SQL. Never use unquoted
   column names — PostgreSQL will lowercase them and the query will fail.

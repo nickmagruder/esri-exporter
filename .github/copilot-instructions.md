@@ -44,7 +44,8 @@ catch. If nothing significant turns up, say so.
 - WSDOT requests go only to the configured WSDOT endpoint, with a timeout;
   user input (mode, dates, batch size) is validated before it reaches the
   request or the SQL.
-- Import order: Pedestrian before Bicyclist when the ranges overlap.
+- Pedestrian records win over other modes whatever the import order; the
+  upsert's `WHERE` guard enforces it, so it must stay.
 - `npm run build` does not type-check: the frontend must also pass
   `npm run typecheck` (`tsc -b`).
 - `render.yaml` is reference only; the live services are configured in the
