@@ -139,6 +139,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
   still returns 400, but with a fixed message instead of the interpreter's own text. Ordinary parse
   errors keep their message (#105). Bumped version to 1.0.22.
 
+### 2026-12-23 — Patch the Markdown linter's KaTeX
+
+- `package.json` overrides the KaTeX of `micromark-extension-math` 3.1.0 to `^0.18.2`, clearing a
+  low-severity advisory that no `markdownlint-cli2` release fixes yet. The override stops applying when
+  the extension's version changes; remove it then. Development and CI only: the app never installs
+  KaTeX (#97). Bumped version to 1.0.21.
+
 ### 2026-12-23 — Safe download filenames and fix-json errors
 
 - `POST /api/generate-sql` still accepts any single-line `mode`, but names the download with a slug of
