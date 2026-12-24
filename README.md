@@ -141,6 +141,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - `POST /api/fix-json` returns 400 for invalid or too deeply nested JSON or an empty body, and 415 for a `Content-Type` that
   isn't JSON, instead of 500 (#102). Bumped version to 1.0.20.
 
+### 2026-12-23 — Describe the guarded upsert in the agent docs
+
+- `AGENTS.md` and `.github/copilot-instructions.md` describe the guarded `ON CONFLICT ... DO UPDATE`
+  that `backend/app.py` generates, instead of `DO NOTHING` and a required import order (#73).
+
 ### 2026-12-23 — Reject malformed request bodies and modes
 
 - `POST /api/fetch-and-generate-sql` and `POST /api/fix-json` return 400 for a JSON body that isn't an
