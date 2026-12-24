@@ -11,6 +11,7 @@ Or directly:
 import io
 import os
 import json
+import re
 from unittest.mock import Mock, patch
 
 import pytest
@@ -420,8 +421,15 @@ def test_fetch_handles_request_timeout_and_valid_payloads():
         with patch("app.requests.get", return_value=response):
             result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
         assert result.status_code == 200
-        assert result.headers["Content-Disposition"].startswith("attachment;")
         assert b"-- CrashMap Data Import" in result.data
+
+
+@pytest.mark.parametrize("mode, slug", [("Pedestrian", "pedestrian"), ("Bicyclist", "bicyclist")])
+def test_fetch_names_the_download_after_the_mode(mode, slug):
+    result, _ = _post_fetch(mode=mode)
+    assert result.status_code == 200
+    header = result.headers["Content-Disposition"]
+    assert re.fullmatch(rf'attachment; filename="crashmap_import_{slug}_[0-9]{{8}}\.sql"', header)
 
 
 def test_fetch_request_errors_do_not_leak_details():
@@ -518,11 +526,97 @@ def test_upload_rejects_newline_in_mode(newline):
     assert result.json["error"] == "Invalid mode: must not contain a newline"
 
 
+def test_upload_rejects_null_character_in_mode():
+    result = _post_upload(mode="a\0b")
+    assert result.status_code == 400
+    assert result.json["error"] == "Invalid mode: must not contain a null character"
+
+
 @pytest.mark.parametrize("value, mode", [("Pedestrian", "Pedestrian"), (" Bicyclist\r\n", "Bicyclist"), ("Motor Vehicle", "Motor Vehicle")])
 def test_upload_accepts_single_line_modes(value, mode):
     result = _post_upload(mode=value)
     assert result.status_code == 200
     assert f"-- Mode: {mode}\n" in result.get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    "mode, slug",
+    [
+        ("Pedestrian", "pedestrian"),
+        ("Bicyclist", "bicyclist"),
+        ("Motor Vehicle", "motor-vehicle"),
+        ("a\x01b\x1bc\x7fd\te", "a-b-c-d-e"),
+        ('x"; filename="evil.exe', "x-filename-evil-exe"),
+        ("it's", "it-s"),
+        ("../../etc/passwd", "etc-passwd"),
+        ("..\\..\\windows", "windows"),
+        ("Vélo", "v-lo"),
+        ("Bicyclist \u2013 e\u2011bike", "bicyclist-e-bike"),
+        ("歩行者", "other"),
+        ("\U0001f6b2", "other"),
+        ("a\u2028b\u0085c", "a-b-c"),
+        ("---", "other"),
+        ('"', "other"),
+        ("a" * 5000, "a" * 50),
+        ("a" * 49 + " b", "a" * 49),
+    ],
+)
+def test_upload_mode_becomes_a_safe_filename(mode, slug):
+    result = _post_upload(mode=mode)
+    assert result.status_code == 200
+    header = result.headers["Content-Disposition"]
+    assert re.fullmatch(rf'attachment; filename="crashmap_import_{slug}_[0-9]{{8}}\.sql"', header)
+    # Only the filename is a slug: the SQL keeps the mode as sent.
+    sql = result.get_data(as_text=True)
+    assert f"-- Mode: {mode}\n" in sql
+    assert sql.count("'" + mode.replace("'", "''") + "')") == 2
+
+
+@pytest.mark.parametrize("mode", ["", "   ", "\r\n"])
+def test_upload_reports_missing_mode(mode):
+    result = _post_upload(mode=mode)
+    assert result.status_code == 400
+    assert result.json["error"] == "Missing required field: mode"
+
+
+@pytest.mark.parametrize("body", ["", "{", "not json", '{"malformed_json": }', b"\xff\xfe"])
+def test_fix_json_rejects_invalid_json(body):
+    result = app.test_client().post("/api/fix-json", data=body, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "Request body must be valid JSON"
+
+
+@pytest.mark.parametrize("content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
+def test_fix_json_rejects_wrong_content_type(content_type):
+    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+    assert result.status_code == 415
+    assert result.json["error"] == "Content-Type must be application/json"
+
+
+@pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8", "application/vnd.api+json"])
+def test_fix_json_accepts_json_content_types(content_type):
+    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+    assert result.status_code == 200
+    assert json.loads(result.json["fixed_json"]) == [1]
+
+
+def test_fix_json_rejects_deeply_nested_json():
+    result = app.test_client().post("/api/fix-json", data="[" * 200_000, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "Request body is nested too deeply"
+
+
+def test_fix_json_unexpected_errors_do_not_leak_details():
+    with patch("app.fix_malformed_json", side_effect=RuntimeError("private detail")):
+        result = app.test_client().post("/api/fix-json", json={"malformed_json": "[1]"})
+    assert result.status_code == 500
+    assert result.json["error"] == "Unexpected error"
+
+
+def test_fix_json_still_reports_unfixable_input():
+    result = app.test_client().post("/api/fix-json", json={"malformed_json": "{nope"})
+    assert result.status_code == 400
+    assert "Unable to parse JSON" in result.json["error"]
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])
