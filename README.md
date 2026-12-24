@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.20
+**Version:** 1.0.21
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-23 — Patch the Markdown linter's KaTeX
+
+- `package.json` overrides `micromark-extension-math`'s KaTeX to `^0.18.2`, clearing a low-severity
+  advisory that no `markdownlint-cli2` release fixes yet. Drop the override once the extension allows
+  0.18.2 or later. Development and CI only: the app never installs KaTeX (#97). Bumped version to 1.0.21.
 
 ### 2026-12-23 — Safe download filenames and fix-json errors
 
