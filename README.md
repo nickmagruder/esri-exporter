@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.22
+**Version:** 1.0.23
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-24 — Hide exception text in generate-sql errors
+
+- When the uploaded file isn't UTF-8, is nested too deeply or holds an integer too long for Python,
+  `POST /api/generate-sql` returns a fixed message instead of Python's own text. Ordinary parse errors
+  keep their message. A file it can't parse, or that isn't a list of records, now returns 400 instead
+  of 500, as `fix-json` does (#108). Bumped version to 1.0.23.
 
 ### 2026-12-23 — Hide interpreter text in fix-json errors
 
