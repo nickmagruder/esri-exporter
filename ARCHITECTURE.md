@@ -482,7 +482,7 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed.
+**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed.
 
 **Response 415:** the `Content-Type` isn't JSON.
 
@@ -508,7 +508,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or unrecognized), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
 
@@ -523,12 +523,12 @@ For cases where direct API fetch is unavailable.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value |
+| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value without a NUL |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`.
 
 **Response 500:** `{ "error": "Failed to parse JSON: <message>" }`
 

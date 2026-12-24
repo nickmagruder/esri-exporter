@@ -17,7 +17,7 @@ change here as a possible security regression.
   within a sane range before they reach the WSDOT request or the SQL. The
   fetch endpoint accepts only known modes. The upload endpoint accepts any
   single-line `mode`: it must reach rows only through `sql_str`, the `--`
-  comment only without a newline, and the download filename only as the
+  comment only without a newline or a NUL, and the download filename only as the
   `sql_filename` slug.
 - **Outbound requests:** only the WSDOT endpoint, always with a timeout; no
   user-controlled URL (no server-side request forgery).

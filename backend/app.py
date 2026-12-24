@@ -287,7 +287,7 @@ if FLASK_AVAILABLE:
         
         Expects JSON payload: {"malformed_json": "your_malformed_json_string_here"}
         Returns: {"fixed_json": "properly_formatted_json_string"}
-        Returns 400 for invalid JSON, a body that isn't an object or a bad 'malformed_json'
+        Returns 400 for invalid or too deeply nested JSON, a body that isn't an object or a bad 'malformed_json'
         Returns 415 for a Content-Type that isn't JSON
         
         Example usage:
@@ -323,10 +323,13 @@ if FLASK_AVAILABLE:
             return jsonify({"error": "Request body must be valid JSON"}), 400
         except UnsupportedMediaType:
             return jsonify({"error": "Content-Type must be application/json"}), 415
+        except RecursionError:
+            return jsonify({"error": "Request body is nested too deeply"}), 400
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
-        except Exception as e:
-            return jsonify({"error": f"Unexpected error: {str(e)}"}), 500
+        except Exception:
+            app.logger.exception("fix-json failed")
+            return jsonify({"error": "Unexpected error"}), 500
 
     @app.route("/api/generate-sql", methods=["POST"])
     def generate_sql_endpoint():
@@ -350,6 +353,9 @@ if FLASK_AVAILABLE:
         # The mode goes into a "--" SQL comment, which a newline would end.
         if "\n" in mode or "\r" in mode:
             return jsonify({"error": "Invalid mode: must not contain a newline"}), 400
+        # PostgreSQL text can't hold a NUL, so the script could never import.
+        if "\0" in mode:
+            return jsonify({"error": "Invalid mode: must not contain a null character"}), 400
 
         if "file" not in request.files or request.files["file"].filename == "":
             return jsonify({"error": "Missing required field: file"}), 400
