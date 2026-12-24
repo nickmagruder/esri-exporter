@@ -482,7 +482,7 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed.
+**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` can't be parsed, the message gives the parse error's position; every other 400 has fixed text.
 
 **Response 415:** the `Content-Type` isn't JSON.
 

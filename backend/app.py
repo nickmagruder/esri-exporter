@@ -326,7 +326,11 @@ if FLASK_AVAILABLE:
         except RecursionError:
             return jsonify({"error": "Request body is nested too deeply"}), 400
         except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+            # fix_malformed_json() wraps every exception; only parse errors have text meant for the caller
+            if isinstance(e.__cause__, json.JSONDecodeError):
+                return jsonify({"error": str(e)}), 400
+            app.logger.warning("fix-json could not process the input: %s", type(e.__cause__).__name__)
+            return jsonify({"error": "'malformed_json' could not be processed"}), 400
         except Exception:
             app.logger.exception("fix-json failed")
             return jsonify({"error": "Unexpected error"}), 500
