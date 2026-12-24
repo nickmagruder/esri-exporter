@@ -78,10 +78,10 @@ handles all unwrapping and is not modified during the pipeline refactor.
 
 ### SQL Output Strategy
 
-- All inserts use a guarded upsert: `ON CONFLICT ("ColliRptNum") DO UPDATE SET` every inserted
+- All generated inserts use a guarded upsert: `ON CONFLICT ("ColliRptNum") DO UPDATE SET` every inserted
   column, `WHERE crashdata."Mode" = EXCLUDED."Mode" OR EXCLUDED."Mode" = 'Pedestrian'`.
-  Re-running a file is safe, and re-importing a period refreshes its same-mode rows with
-  WSDOT's current values.
+  Re-running the latest file for a period is safe; an older generated file would put its older
+  values back. Re-importing a period refreshes its same-mode rows with WSDOT's current values.
 - **The Pedestrian record is authoritative** for a crash in both reports, whichever file runs
   first: a Pedestrian row replaces the existing row, and a row in any other mode never replaces
   one in a different mode.
@@ -418,6 +418,7 @@ They must be refreshed manually after every import. See `TUTORIAL.md` for the fu
   `WHERE crashdata."Mode" = EXCLUDED."Mode" OR EXCLUDED."Mode" = 'Pedestrian'`. Without it, a
   Bicyclist import would overwrite Pedestrian records.
 - **Import order doesn't matter** — the guard enforces Pedestrian priority in the SQL. Do not add
-  code that detects or depends on the order.
+  code that detects or depends on the order. The archived files in `data/imported/` predate the
+  guard and use `DO NOTHING`: run Pedestrian first if you replay them, or regenerate them.
 - **CrashMap column names are double-quoted PascalCase** in all SQL. Never use unquoted
   column names — PostgreSQL will lowercase them and the query will fail.
