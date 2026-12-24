@@ -133,6 +133,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
 ## Changelog
 
+### 2026-12-23 — Describe the guarded upsert in the agent docs
+
+- `AGENTS.md` and `.github/copilot-instructions.md` describe the guarded `ON CONFLICT ... DO UPDATE`
+  that `backend/app.py` generates, instead of `DO NOTHING` and a required import order (#73).
+
 ### 2026-12-23 — Reject malformed request bodies and modes
 
 - `POST /api/fetch-and-generate-sql` and `POST /api/fix-json` return 400 for a JSON body that isn't an
