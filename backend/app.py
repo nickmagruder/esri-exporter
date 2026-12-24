@@ -1,6 +1,7 @@
 try:
     from flask import Flask, jsonify, request
     from flask_cors import CORS
+    from werkzeug.exceptions import BadRequest, UnsupportedMediaType
     import requests
 
     FLASK_AVAILABLE = True
@@ -216,6 +217,7 @@ def generate_sql(records, mode, batch_size=500):
 
 DEFAULT_BATCH_SIZE = 500
 MAX_BATCH_SIZE = 5000
+MAX_SLUG_LENGTH = 50
 _JSON_OBJECT_ERROR = "Request body must be a JSON object"
 _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
 
@@ -248,6 +250,17 @@ def parse_api_date(value):
     return None
 
 
+def sql_filename(mode):
+    """
+    Return the download filename for a mode, dated today (UTC).
+
+    The mode becomes a short slug of a-z, 0-9 and hyphens, so no value can break the
+    Content-Disposition header or put a path in the filename; "other" stands in when nothing is left.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", mode.lower()).strip("-")[:MAX_SLUG_LENGTH].rstrip("-") or "other"
+    return f"crashmap_import_{slug}_{datetime.now(timezone.utc).strftime('%Y%m%d')}.sql"
+
+
 if FLASK_AVAILABLE:
     app = Flask(__name__)
     
@@ -274,6 +287,8 @@ if FLASK_AVAILABLE:
         
         Expects JSON payload: {"malformed_json": "your_malformed_json_string_here"}
         Returns: {"fixed_json": "properly_formatted_json_string"}
+        Returns 400 for invalid JSON, a body that isn't an object or a bad 'malformed_json'
+        Returns 415 for a Content-Type that isn't JSON
         
         Example usage:
         curl -X POST http://localhost:5000/api/fix-json \
@@ -304,6 +319,10 @@ if FLASK_AVAILABLE:
                 {"fixed_json": fixed_json, "message": "JSON successfully formatted"}
             )
 
+        except BadRequest:
+            return jsonify({"error": "Request body must be valid JSON"}), 400
+        except UnsupportedMediaType:
+            return jsonify({"error": "Content-Type must be application/json"}), 415
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
         except Exception as e:
@@ -317,7 +336,7 @@ if FLASK_AVAILABLE:
 
         Form fields:
           file        - .txt file containing the raw WSDOT API response (required)
-          mode        - "Pedestrian" | "Bicyclist" | <other> (required)
+          mode        - "Pedestrian" | "Bicyclist" | <other> (required; a slug of it names the download)
           batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
@@ -328,7 +347,7 @@ if FLASK_AVAILABLE:
         mode = request.form.get("mode", "").strip()
         if not mode:
             return jsonify({"error": "Missing required field: mode"}), 400
-        # The mode goes into a "--" SQL comment and the filename header; a newline would end either one.
+        # The mode goes into a "--" SQL comment, which a newline would end.
         if "\n" in mode or "\r" in mode:
             return jsonify({"error": "Invalid mode: must not contain a newline"}), 400
 
@@ -360,12 +379,9 @@ if FLASK_AVAILABLE:
 
         sql = generate_sql(records, mode, batch_size)
 
-        date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
-        filename = f"crashmap_import_{mode.lower()}_{date_str}.sql"
-
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
-        response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response.headers["Content-Disposition"] = f'attachment; filename="{sql_filename(mode)}"'
         return response
 
     # Map UI mode values to WSDOT rptName parameter values.
@@ -488,12 +504,9 @@ if FLASK_AVAILABLE:
 
         sql = generate_sql(records, mode, batch_size)
 
-        date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
-        filename = f"crashmap_import_{mode.lower()}_{date_str}.sql"
-
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
-        response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response.headers["Content-Disposition"] = f'attachment; filename="{sql_filename(mode)}"'
         return response
 
 

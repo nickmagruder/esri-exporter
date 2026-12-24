@@ -11,6 +11,7 @@ Or directly:
 import io
 import os
 import json
+import re
 from unittest.mock import Mock, patch
 
 import pytest
@@ -523,6 +524,73 @@ def test_upload_accepts_single_line_modes(value, mode):
     result = _post_upload(mode=value)
     assert result.status_code == 200
     assert f"-- Mode: {mode}\n" in result.get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    "mode, slug",
+    [
+        ("Pedestrian", "pedestrian"),
+        ("Bicyclist", "bicyclist"),
+        ("Motor Vehicle", "motor-vehicle"),
+        ("a\0b\x01c\x1bd\x7fe\tf", "a-b-c-d-e-f"),
+        ('x"; filename="evil.exe', "x-filename-evil-exe"),
+        ("it's", "it-s"),
+        ("../../etc/passwd", "etc-passwd"),
+        ("..\\..\\windows", "windows"),
+        ("Vélo", "v-lo"),
+        ("Bicyclist \u2013 e\u2011bike", "bicyclist-e-bike"),
+        ("歩行者", "other"),
+        ("\U0001f6b2", "other"),
+        ("a\u2028b\u0085c", "a-b-c"),
+        ("---", "other"),
+        ('"', "other"),
+        ("a" * 5000, "a" * 50),
+        ("a" * 49 + " b", "a" * 49),
+    ],
+)
+def test_upload_mode_becomes_a_safe_filename(mode, slug):
+    result = _post_upload(mode=mode)
+    assert result.status_code == 200
+    header = result.headers["Content-Disposition"]
+    assert re.fullmatch(rf'attachment; filename="crashmap_import_{slug}_[0-9]{{8}}\.sql"', header)
+    # Only the filename is a slug: the SQL keeps the mode as sent.
+    sql = result.get_data(as_text=True)
+    assert f"-- Mode: {mode}\n" in sql
+    assert sql.count("'" + mode.replace("'", "''") + "')") == 2
+
+
+@pytest.mark.parametrize("mode", ["", "   ", "\r\n"])
+def test_upload_reports_missing_mode(mode):
+    result = _post_upload(mode=mode)
+    assert result.status_code == 400
+    assert result.json["error"] == "Missing required field: mode"
+
+
+@pytest.mark.parametrize("body", ["", "{", "not json", '{"malformed_json": }', b"\xff\xfe"])
+def test_fix_json_rejects_invalid_json(body):
+    result = app.test_client().post("/api/fix-json", data=body, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "Request body must be valid JSON"
+
+
+@pytest.mark.parametrize("content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
+def test_fix_json_rejects_wrong_content_type(content_type):
+    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+    assert result.status_code == 415
+    assert result.json["error"] == "Content-Type must be application/json"
+
+
+@pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8", "application/vnd.api+json"])
+def test_fix_json_accepts_json_content_types(content_type):
+    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+    assert result.status_code == 200
+    assert json.loads(result.json["fixed_json"]) == [1]
+
+
+def test_fix_json_still_reports_unfixable_input():
+    result = app.test_client().post("/api/fix-json", json={"malformed_json": "{nope"})
+    assert result.status_code == 400
+    assert "Unable to parse JSON" in result.json["error"]
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])

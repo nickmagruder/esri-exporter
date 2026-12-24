@@ -482,6 +482,10 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
+**Response 400:** the body is empty, isn't valid JSON or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed.
+
+**Response 415:** the `Content-Type` isn't JSON.
+
 ### New: `POST /api/fetch-and-generate-sql` (primary)
 
 Calls the WSDOT API from the backend — no file upload needed.
@@ -490,7 +494,7 @@ Calls the WSDOT API from the backend — no file upload needed.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or other |
+| `mode` | String | Yes | `"Pedestrian"` or `"Bicyclist"` |
 | `start_date` | String | Yes | `YYYYMMDD` — e.g. `"20250101"` |
 | `end_date` | String | Yes | `YYYYMMDD` — e.g. `"20251231"` |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
@@ -519,10 +523,10 @@ For cases where direct API fetch is unavailable.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or other |
+| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
-**Response 200:** Same `.sql` file download as primary endpoint.
+**Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
 **Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline) or `batch_size`.
 

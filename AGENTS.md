@@ -167,14 +167,15 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 ```
 
 Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatted" }`.
-Valid JSON that isn't an object returns 400.
+Invalid JSON, an empty body and valid JSON that isn't an object return 400; a `Content-Type` that
+isn't JSON returns 415.
 
 ### `POST /api/generate-sql` (implemented)
 
 ```text
 Request:  multipart/form-data
   file:        <.txt upload>  (fallback path)
-  mode:        "Pedestrian" | "Bicyclist" | <other>
+  mode:        "Pedestrian" | "Bicyclist" | <other>  (any single line; a slug of it names the download)
   batch_size:  500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
@@ -188,7 +189,7 @@ Response 500: { "error": "Failed to parse JSON: <message>" }
 
 ```text
 Request:  application/json
-  mode:          "Pedestrian" | "Bicyclist" | <other>
+  mode:          "Pedestrian" | "Bicyclist"
   start_date:    "YYYYMMDD"
   end_date:      "YYYYMMDD" (not before start_date)
   batch_size:    500 (optional, 1 to 5000)

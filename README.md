@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.19
+**Version:** 1.0.20
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-23 — Safe download filenames and fix-json errors
+
+- `POST /api/generate-sql` still accepts any single-line `mode`, but names the download with a slug of
+  it, so quotes, control or non-Latin-1 characters can't break the response header (#101).
+- `POST /api/fix-json` returns 400 for invalid JSON or an empty body and 415 for a `Content-Type` that
+  isn't JSON, instead of 500 (#102). Bumped version to 1.0.20.
 
 ### 2026-12-23 — Reject malformed request bodies and modes
 
