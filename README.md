@@ -135,9 +135,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
 ### 2026-12-23 — Patch the Markdown linter's KaTeX
 
-- `package.json` overrides `micromark-extension-math`'s KaTeX to `^0.18.2`, clearing a low-severity
-  advisory that no `markdownlint-cli2` release fixes yet. Drop the override once the extension allows
-  0.18.2 or later. Development and CI only: the app never installs KaTeX (#97). Bumped version to 1.0.21.
+- `package.json` overrides the KaTeX of `micromark-extension-math` 3.1.0 to `^0.18.2`, clearing a
+  low-severity advisory that no `markdownlint-cli2` release fixes yet. The override stops applying when
+  the extension's version changes; remove it then. Development and CI only: the app never installs
+  KaTeX (#97). Bumped version to 1.0.21.
 
 ### 2026-12-23 — Safe download filenames and fix-json errors
 
