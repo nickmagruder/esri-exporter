@@ -613,10 +613,23 @@ def test_fix_json_unexpected_errors_do_not_leak_details():
     assert result.json["error"] == "Unexpected error"
 
 
+@pytest.mark.parametrize(
+    "malformed_json",
+    ["[" * 200_000, json.dumps("[" * 200_000), "9" * 5_000],
+    ids=["nested", "double-encoded nested", "integer over Python's digit limit"],
+)
+def test_fix_json_hides_interpreter_errors(malformed_json):
+    result = app.test_client().post("/api/fix-json", json={"malformed_json": malformed_json})
+    assert result.status_code == 400
+    assert result.json["error"] == "'malformed_json' could not be processed"
+
+
 def test_fix_json_still_reports_unfixable_input():
     result = app.test_client().post("/api/fix-json", json={"malformed_json": "{nope"})
     assert result.status_code == 400
-    assert "Unable to parse JSON" in result.json["error"]
+    assert result.json["error"] == (
+        "Unable to parse JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+    )
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])
