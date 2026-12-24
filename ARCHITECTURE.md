@@ -528,7 +528,7 @@ For cases where direct API fetch is unavailable.
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list of records gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list gets fixed text.
 
 ---
 
