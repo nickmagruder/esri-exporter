@@ -188,7 +188,8 @@ Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
 Response 400: { "error": "Invalid mode: must not contain a newline" }   (or "a null character")
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
-Response 500: { "error": "Failed to parse JSON: <message>" }
+Response 400: { "error": "Failed to read file: expected UTF-8 text" }
+Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
 ```
 
 ### `POST /api/fetch-and-generate-sql` (implemented)

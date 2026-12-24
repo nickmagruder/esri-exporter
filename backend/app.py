@@ -349,7 +349,8 @@ if FLASK_AVAILABLE:
         Returns 200: Content-Disposition attachment — .sql file download
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Invalid <mode|batch_size>: ..." }
-        Returns 500: { "error": "Failed to parse JSON: <message>" }
+        Returns 400: { "error": "Failed to read file: expected UTF-8 text" }
+        Returns 400: { "error": "Failed to parse JSON: <message>" }
         """
         mode = request.form.get("mode", "").strip()
         if not mode:
@@ -371,21 +372,21 @@ if FLASK_AVAILABLE:
         uploaded_file = request.files["file"]
         try:
             raw_content = uploaded_file.read().decode("utf-8")
-        except Exception as e:
-            return jsonify({"error": f"Failed to read file: {str(e)}"}), 400
+        except UnicodeDecodeError:
+            return jsonify({"error": "Failed to read file: expected UTF-8 text"}), 400
 
         try:
-            fixed_json = fix_malformed_json(raw_content)
-        except ValueError as e:
-            return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 500
-
-        try:
-            records = json.loads(fixed_json)
-        except json.JSONDecodeError as e:
-            return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 500
+            records = json.loads(fix_malformed_json(raw_content))
+        except (ValueError, RecursionError) as e:
+            # fix_malformed_json() wraps every exception; only parse errors have text meant for the caller
+            cause = e.__cause__ or e
+            if isinstance(cause, json.JSONDecodeError):
+                return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 400
+            app.logger.warning("generate-sql could not process the file: %s", type(cause).__name__)
+            return jsonify({"error": "Failed to parse JSON: the file could not be processed"}), 400
 
         if not isinstance(records, list):
-            return jsonify({"error": "Failed to parse JSON: expected a list of records"}), 500
+            return jsonify({"error": "Failed to parse JSON: expected a list of records"}), 400
 
         sql = generate_sql(records, mode, batch_size)
 

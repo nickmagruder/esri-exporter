@@ -463,10 +463,9 @@ def _post_fetch(**overrides):
     return result, mock_get
 
 
-def _post_upload(batch_size=None, mode="Pedestrian"):
-    """POST a two-record file to the upload endpoint."""
-    records = '[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'
-    form = {"mode": mode, "file": (io.BytesIO(records.encode()), "data.txt")}
+def _post_upload(batch_size=None, mode="Pedestrian", content=b'[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'):
+    """POST a file, by default with two records, to the upload endpoint."""
+    form = {"mode": mode, "file": (io.BytesIO(content), "data.txt")}
     if batch_size is not None:
         form["batch_size"] = batch_size
     return app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
@@ -630,6 +629,47 @@ def test_fix_json_still_reports_unfixable_input():
     assert result.json["error"] == (
         "Unable to parse JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
     )
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"[" * 200_000, json.dumps("[" * 200_000).encode(), b"9" * 5_000, b'[{"ColliRptNum": ' + b"9" * 5_000 + b"}]"],
+    ids=["nested", "double-encoded nested", "integer over Python's digit limit", "over-long integer in a record"],
+)
+def test_upload_hides_interpreter_errors(content):
+    result = _post_upload(content=content)
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to parse JSON: the file could not be processed"
+
+
+@pytest.mark.parametrize("error", [RecursionError("private detail"), ValueError("private detail")])
+def test_upload_hides_errors_from_parsing_the_fixed_json(error):
+    with patch("app.fix_malformed_json", return_value="[]"), patch("app.json.loads", side_effect=error):
+        result = _post_upload()
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to parse JSON: the file could not be processed"
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe[]", b'[{"CityName": "\xe9"}]'], ids=["UTF-16 BOM", "Latin-1"])
+def test_upload_rejects_non_utf8_file(content):
+    result = _post_upload(content=content)
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to read file: expected UTF-8 text"
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    [
+        (b"", "Unable to parse JSON: Expecting value: line 1 column 1 (char 0)"),
+        (b"{nope", "Unable to parse JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"),
+        (b'{"ColliRptNum": "1"}', "expected a list of records"),
+    ],
+    ids=["empty", "syntax error", "not a list"],
+)
+def test_upload_still_reports_unusable_json(content, message):
+    result = _post_upload(content=content)
+    assert result.status_code == 400
+    assert result.json["error"] == f"Failed to parse JSON: {message}"
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])

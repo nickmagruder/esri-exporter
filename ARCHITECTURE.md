@@ -482,7 +482,7 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` can't be parsed, the message gives the parse error's position; every other 400 has fixed text.
+**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
 
 **Response 415:** the `Content-Type` isn't JSON.
 
@@ -528,9 +528,7 @@ For cases where direct API fetch is unavailable.
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`.
-
-**Response 500:** `{ "error": "Failed to parse JSON: <message>" }`
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list gets fixed text.
 
 ---
 
