@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.23
+**Version:** 1.0.24
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-25 — Re-sync the change guards
+
+- Re-synced the change guards from clankers. They now also fail on `oxlint-disable` comments, and
+  compare with the default branch, which CI names in `GUARDS_BASE`, instead of a fixed `main`. The
+  `code-review` skill is re-synced too. Bumped version to 1.0.24.
 
 ### 2026-12-24 — Hide exception text in generate-sql errors
 
