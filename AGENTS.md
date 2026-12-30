@@ -63,8 +63,9 @@ If it moves again, read `baseRestUrl` in the portal's
 The pipeline backend calls this API directly using `requests`. The operator selects mode
 and date range in the UI — no browser copy-paste needed.
 
-Fallback for dev/testing: paste the raw response from the browser DevTools Network tab
-(the `GetPublicPortalData` request → Response tab → copy all).
+Fallback for dev/testing: save the raw response from the browser DevTools Network tab
+(the `GetPublicPortalData` request → Response tab → copy all) as a file and send it to
+`POST /api/generate-sql`. The UI has no upload.
 
 Response size: ~1.1 MB per year of statewide data per mode. The initial backfill
 (2015–2025 full years + January 2026, both modes) was ~26 MB total across 24 API calls.
@@ -139,8 +140,8 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | File | Purpose |
 | --- | --- |
 | `backend/app.py` | Flask app — `fix_malformed_json()` + API endpoints |
-| `backend/requirements.txt` | Python deps (Flask, Flask-Cors, Gunicorn, requests) |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
+| `backend/requirements.txt` | Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) |
+| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()`, `generate_sql()` and the API endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
@@ -152,7 +153,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; `@/` imports (`paths` in `tsconfig.app.json`); Vitest settings |
 | `backend/.python-version` | Pins Render's Python (3.14.3); Render reads it even without a Blueprint |
-| `frontend/src/styles/global.css` | Tailwind 4 entry and the derailleur theme: color tokens for both modes, radius and the sans font |
+| `frontend/src/styles/global.css` | Tailwind 4 entry and the derailleur theme: color tokens for both modes, radius and the sans and mono fonts |
 | `render.yaml` | Reference deployment config; **not applied** by the live services |
 | `GLOSSARY.md` | What the app's terms mean (export, record, result…); use them in names and docs |
 | `ARCHITECTURE.md` | Technical reference: field mapping, SQL strategy, WSDOT endpoint history, deployment |
@@ -171,6 +172,10 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 ---
 
 ## API Endpoints
+
+### `GET /api`
+
+Health check: 200 with a small JSON `message`.
 
 ### `POST /api/fix-json` (existing — retained for debugging)
 
@@ -191,7 +196,7 @@ Request:  multipart/form-data
   batch_size:  500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
-Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Missing required field: <mode|file>" }
 Response 400: { "error": "Invalid mode: must not contain a newline" }   (or "a null character")
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }
@@ -208,7 +213,7 @@ Request:  application/json
   batch_size:    500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
-Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Missing required field: <mode|start_date|end_date>" }
 Response 400: { "error": "Request body must be a JSON object" }
 Response 400: { "error": "Unrecognized mode: <mode>" }
 Response 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: <what was expected>" }
@@ -217,6 +222,9 @@ Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 ```
+
+A body that isn't valid JSON (400) or a `Content-Type` that isn't JSON (415) gets Flask's HTML error
+page here, not a JSON error.
 
 ---
 
@@ -238,8 +246,8 @@ npm run dev                 # http://localhost:5173
 
 Vite proxies `/api/*` to Flask automatically (`vite preview` on :4173 reuses the same proxy).
 
-**Test with sample data:** Use `backend/seattle short.txt` as a paste/upload fallback,
-select Mode = `Bicyclist`, verify SQL output matches the field mapping table above.
+**Test with sample data:** Send `backend/seattle short.txt` to `POST /api/generate-sql` as `file`
+with `mode=Pedestrian`, and check that the SQL matches the field mapping table above.
 
 ---
 
@@ -255,8 +263,8 @@ WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown
 **Backend** (in `backend/`, venv active; `pip install -r requirements-dev.txt` for the tools):
 
 - `ruff check .`: lint (`ruff.toml`).
-- `python test_json_fixer.py`: 12 unit tests; needs `seattle short.txt` (restored in v1.0.1 after
-  an accidental deletion). Also run with `-W error` to catch deprecations.
+- `pytest -W error test_json_fixer.py`: all the unit and endpoint tests, as CI runs them; needs
+  `seattle short.txt`. `python test_json_fixer.py` runs only the 12 original tests.
 - `python test_e2e.py`: 10 tests against the **live** WSDOT API (Jan 2025 window). A failure can
   mean WSDOT is down or has moved the endpoint; check with `curl` before blaming code.
 - **SQL guardrail for dependency or refactor work:** generate SQL from `seattle short.txt` (both
@@ -388,8 +396,7 @@ Done in v1.0.1–v1.0.7 (PRs #39, #42–#46, issue #38). See `DEPENDENCY_UPGRADE
   crashes for 2025, vs 2,037 in the Feb 2026 backfill (late reports). The guarded upsert
   adds the new crashes and refreshes the existing same-mode rows.
   Records WSDOT later removes are never deleted by the pipeline.
-- [ ] Close issue #38. Optionally open an issue to track the deferred TypeScript 7 / Python 3.15
-  upgrades.
+- [x] Close issue #38. The deferred TypeScript 7 / Python 3.15 upgrades are tracked in #53.
 - [ ] Remove leftover starter-kit and hosting files: `STARTHERE.md` (old "Python-React Starter
   Kit" readme), `netlify.toml`, `vercel.json` and the `.vercel` line in `.gitignore`. The app is
   hosted only on Render.
