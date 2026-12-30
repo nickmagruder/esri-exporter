@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.8
+**Version:** 1.1.9
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -133,6 +133,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — Check numbers and mode length when generating SQL
+
+- Validate numeric fields and limit the mode length when generating SQL. A latitude, longitude or
+  number of involved persons that isn't valid for its column returns an error naming the field and
+  record
+- `mode` in `POST /api/generate-sql` can be 100 characters at most
+- The SQL for valid data is unchanged. Bumped version to 1.1.9.
 
 ### 2026-12-30 — Accept UTF-8 uploads with a byte order mark
 

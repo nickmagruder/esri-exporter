@@ -562,7 +562,7 @@ def test_upload_accepts_single_line_modes(value, mode):
         ("a\u2028b\u0085c", "a-b-c"),
         ("---", "other"),
         ('"', "other"),
-        ("a" * 5000, "a" * 50),
+        ("a" * 100, "a" * 50),
         ("a" * 49 + " b", "a" * 49),
     ],
 )
@@ -575,6 +575,15 @@ def test_upload_mode_becomes_a_safe_filename(mode, slug):
     sql = result.get_data(as_text=True)
     assert f"-- Mode: {mode}\n" in sql
     assert sql.count("'" + mode.replace("'", "''") + "')") == 2
+
+
+def test_upload_limits_the_mode_length():
+    # Spaces around the mode are trimmed before it is measured.
+    for mode in ["m" * 100, " " + "m" * 100 + " "]:
+        assert _post_upload(mode=mode).status_code == 200
+    result = _post_upload(mode="m" * 101)
+    assert result.status_code == 400
+    assert result.json == {"error": "Invalid mode: must be 100 characters or fewer"}
 
 
 @pytest.mark.parametrize("mode", ["", "   ", "\r\n"])
@@ -987,6 +996,55 @@ def test_upload_accepts_batch_size_boundaries_and_default(value, parsed, stateme
     assert result.status_code == 200
     assert spy.call_args.args[2] == parsed
     assert result.get_data(as_text=True).count("INSERT INTO crashdata") == statements
+
+
+BAD_NUMBERS = [
+    *[
+        ("Latitude", value)
+        for value in ["n/a", "47.6", "", True, [1], {"a": 1}, float("nan"), float("inf"), 10**400, 90.1, -90.1]
+    ],
+    *[("Longitude", value) for value in ["n/a", 180.1, -180.1]],
+    *[("InvolvedPersons", value) for value in ["4", 2.0, False, -1, 32768]],
+]
+
+
+@pytest.mark.parametrize("field, value", BAD_NUMBERS)
+def test_upload_rejects_invalid_numbers(field, value):
+    records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: value}]
+    result = _post_upload(batch_size="1", content=json.dumps(records).encode())
+    assert result.status_code == 400
+    assert result.json == {"error": f"Invalid {field} in record 2"}
+
+
+def test_fetch_rejects_invalid_numbers(caplog):
+    body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    wsdot = Mock(text='[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "bad-value"}]')
+    with patch("app.requests.get", return_value=wsdot):
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
+    assert result.status_code == 502
+    assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
+    assert "Invalid Latitude in record 2" in caplog.text
+    assert "bad-value" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "field, value, literal",
+    [
+        ("Latitude", None, "NULL"),
+        ("Latitude", 47, "47"),
+        ("Latitude", 90, "90"),
+        ("Latitude", -90, "-90"),
+        ("Longitude", 180, "180"),
+        ("Longitude", -180, "-180"),
+        ("InvolvedPersons", 0, "0"),
+        ("InvolvedPersons", 32767, "32767"),
+    ],
+)
+def test_valid_numbers_are_written_unchanged(field, value, literal):
+    record = {"ColliRptNum": "1", "InvolvedPersons": 1, "Latitude": 1.5, "Longitude": 2.5, field: value}
+    expected = {"InvolvedPersons": "1", "Latitude": "1.5", "Longitude": "2.5", field: literal}
+    row = f"{expected['InvolvedPersons']}, {expected['Latitude']}, {expected['Longitude']}, 'Pedestrian')"
+    assert row in generate_sql([record], "Pedestrian")
 
 
 # ---------------------------------------------------------------------------
