@@ -16,8 +16,10 @@ name: dependabot-auto-merge
 # Auto-merge is turned off again when the branch changes. Anyone but
 # Dependabot pushing (my "Update branch" included) turns it off, whoever
 # turned it on. A Dependabot push turns off all but my own, then the gates
-# decide again. Accepted risk: only `check` is required, so if a job here
-# fails or starts after `check` passes, auto-merge can stay on.
+# decide again. So auto-merge that I turned on stays on for the new versions,
+# whatever group they are in.
+# Accepted risk: only `check` is required, so if a job here fails or starts
+# after `check` passes, auto-merge can stay on.
 
 'on': pull_request
 
