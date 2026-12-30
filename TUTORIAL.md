@@ -406,8 +406,8 @@ happened in 2026, when `CrashDataPortalService.svc/REST/` became
 **Fallback path (Debug: Fix Raw JSON or `POST /api/generate-sql`):** The pasted or uploaded
 content may be incomplete.
 Copy the full response again from the DevTools Network tab — ensure you selected all
-text in the Response panel. Do not open or edit the file in a text editor, as some
-editors reformat or trim content.
+text in the Response panel. Pasting it into a text editor and saving
+it is fine, but don't reformat or edit the content.
 
 ### psql: SSL connection required
 

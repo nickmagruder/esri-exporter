@@ -36,9 +36,9 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
   scan (install it with `winget install Gitleaks.Gitleaks` or your package
   manager). Never skip them with `--no-verify`.
 - **Versioning:** semver in the `**Version:**` line of `README.md`; every
-  change gets a changelog entry (newest first). PATCH for fixes and docs,
-  MINOR for new features (SQL generation, fetch, import), MAJOR for breaking
-  changes to the API or pipeline.
+  change gets a changelog entry (newest first). PATCH for fixes, MINOR
+  for new features (SQL generation, fetch, import), MAJOR for breaking changes
+  to the API or pipeline. Docs-only changes don't bump the version.
 
 ## Coding standards
 
