@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.3
+**Version:** 1.1.5
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -133,6 +133,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — End-to-end tests use the endpoints' parser
+
+- `backend/test_e2e.py` parses WSDOT's response with `parse_malformed_json()`, as both SQL endpoints do,
+  so a live run also covers the JSON limits (#136). No app change. Bumped version to 1.1.5.
 
 ### 2026-12-30 — Limit request size and JSON nesting
 
