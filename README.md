@@ -25,7 +25,8 @@ No credentials are required to fetch data. No direct database connection is made
 3. Import  →  Download the .sql file and run it against CrashMap's PostgreSQL database
 ```
 
-After importing, refresh CrashMap's materialized views and new records appear on the map.
+New records appear on CrashMap's map after the import. Refresh its materialized views so the filter
+dropdowns list any new counties, cities and years.
 
 ---
 
@@ -35,6 +36,8 @@ After importing, refresh CrashMap's materialized views and new records appear on
 - **Mode selector** — choose Pedestrian or Bicyclist; the selected mode is stamped onto every record in the output
 - **Date range picker** — any range the WSDOT portal supports (up to 10 years back)
 - **Safe, idempotent imports** — guarded upserts refresh same-mode rows, let Pedestrian data replace Bicyclist data, and prevent Bicyclist data from overwriting Pedestrian rows
+- **Result and log** — shows the mode, date range, record count, file name and size of the latest export, and a log of this visit's exports (kept in memory only)
+- **Light and dark modes** — with a toggle in the header
 - **Automatic field mapping** — maps WSDOT fields to CrashMap's PostgreSQL schema, including NULL coercion and string sanitization
 - **PostGIS ready** — latitude and longitude are inserted; the `geom` geometry column is computed automatically by the database
 - **Stateless pipeline** — no database connection in the pipeline itself; output is always a portable `.sql` file
@@ -43,8 +46,8 @@ After importing, refresh CrashMap's materialized views and new records appear on
 
 ## Prerequisites
 
-- **Python** 3.11 or higher
-- **Node.js** and npm
+- **Python** 3.14 (Render runs the version in `backend/.python-version`)
+- **Node.js** 24 (`.nvmrc`) and npm
 
 ---
 
@@ -86,7 +89,7 @@ The Vite dev server proxies all `/api/*` requests to the Flask backend automatic
    psql "$DATABASE_URL" -f crashmap_pedestrian_20250101_20251231.sql
    ```
 
-1. Refresh CrashMap's materialized views so new data appears in the app:
+1. Refresh CrashMap's materialized views so its filters include the new data:
 
    ```sql
    REFRESH MATERIALIZED VIEW filter_metadata;
@@ -104,7 +107,9 @@ For the complete import runbook — including database preparation, validation q
 | Endpoint | Method | Description |
 | -------- | ------ | ----------- |
 | `/api/fetch-and-generate-sql` | POST | Calls WSDOT API directly and returns a `.sql` file download |
-| `/api/generate-sql` | POST | Generates SQL from a manually uploaded `.txt` file (fallback) |
+| `/api/generate-sql` | POST | Generates SQL from an uploaded `.txt` file (fallback; API only, no screen for it) |
+| `/api/fix-json` | POST | Formats a raw WSDOT response as readable JSON (**Debug: Fix Raw JSON** in the UI) |
+| `/api` | GET | Health check |
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
@@ -128,11 +133,20 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 | ----- | ---------- |
 | Frontend | React 19 + TypeScript 6 (Vite 8, Tailwind CSS 4, TanStack Query v5) |
 | Backend | Python 3.14 + Flask 3.1 (Gunicorn 27 in production) |
-| Hosting | Render (full-stack — `render.yaml` in repo root) |
+| Hosting | Render: a Python web service and a static site, set up in the dashboard (`render.yaml` is reference only) |
 
 ---
 
 ## Changelog
+
+### 2026-12-30 — Check the docs against the code
+
+- Corrected README, `ARCHITECTURE.md`, `AGENTS.md`, `TUTORIAL.md` and `CONTRIBUTING.md` where they no
+  longer matched the code: tool versions, endpoints and their errors, the fallback for a saved WSDOT
+  response, adding a mode, batching, the sample SQL, what the materialized views affect, and test counts
+- `ARCHITECTURE.md` §8 (the original build plan) is now a short history, and §11 lists the mitigations
+  that exist
+- Replaced the Vite template text in `frontend/README.md`. No code change (#36).
 
 ### 2026-12-30 — Check numbers and mode length when generating SQL
 
