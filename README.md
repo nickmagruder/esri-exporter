@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.2
+**Version:** 1.1.3
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -140,7 +140,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
   a request, and 502 when it comes from WSDOT (#112)
 - Requests over 4 MB return 413 (16 MB for `POST /api/generate-sql`)
 - Both SQL endpoints parse the records directly instead of building indented JSON first; the SQL is
-  unchanged. Bumped version to 1.1.2.
+  unchanged. Bumped version to 1.1.3.
 
 ### 2026-12-30 — Reject records that aren't objects
 
