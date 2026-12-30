@@ -87,12 +87,11 @@ def fix_malformed_json(malformed_json_string):
 MAX_JSON_DEPTH = 10
 # One object per record: about 22,400 for all pedestrian records from 2015 to 2025.
 MAX_JSON_CONTAINERS = 100_000
-_TOO_DEEP = f"nested too deeply, the limit is {MAX_JSON_DEPTH} levels"
-_TOO_MANY = f"too many lists and objects, the limit is {MAX_JSON_CONTAINERS}"
+_JSON_LIMIT_ERROR = f"over the limit of {MAX_JSON_DEPTH} levels or {MAX_JSON_CONTAINERS} lists and objects"
 
 
 class JsonLimitError(ValueError):
-    """The JSON is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS; the message is safe to show."""
+    """The JSON is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS."""
 
 
 def _is_too_deep(data):
@@ -125,20 +124,20 @@ def parse_malformed_json(malformed_json_string):
     except JsonLimitError:
         raise
     except RecursionError as e:
-        raise JsonLimitError(_TOO_DEEP) from e
+        raise JsonLimitError(_JSON_LIMIT_ERROR) from e
     except json.JSONDecodeError as e:
         raise ValueError(f"Unable to parse JSON: {str(e)}") from e
     except Exception as e:
         raise ValueError(f"Error processing JSON: {str(e)}") from e
     if _is_too_deep(data):
-        raise JsonLimitError(_TOO_DEEP)
+        raise JsonLimitError(_JSON_LIMIT_ERROR)
     return data
 
 
 def _load_json(text):
     """Parse text, unless it has too many brackets. Counts first, as parsed empty lists take 40 times the space."""
     if text.count("[") + text.count("{") > MAX_JSON_CONTAINERS:
-        raise JsonLimitError(_TOO_MANY)
+        raise JsonLimitError(_JSON_LIMIT_ERROR)
     return json.loads(text)
 
 
@@ -413,8 +412,8 @@ if FLASK_AVAILABLE:
             return jsonify({"error": "Content-Type must be application/json"}), 415
         except RecursionError:
             return jsonify({"error": "Request body is nested too deeply"}), 400
-        except JsonLimitError as e:
-            return jsonify({"error": f"'malformed_json' could not be processed: {e}"}), 400
+        except JsonLimitError:
+            return jsonify({"error": f"'malformed_json' could not be processed: {_JSON_LIMIT_ERROR}"}), 400
         except ValueError as e:
             # Both functions wrap every other exception; only parse errors have text meant for the caller
             if isinstance(e.__cause__, json.JSONDecodeError):
@@ -469,8 +468,8 @@ if FLASK_AVAILABLE:
 
         try:
             records = parse_malformed_json(raw_content)
-        except JsonLimitError as e:
-            return jsonify({"error": f"Failed to parse JSON: {e}"}), 400
+        except JsonLimitError:
+            return jsonify({"error": f"Failed to parse JSON: {_JSON_LIMIT_ERROR}"}), 400
         except ValueError as e:
             # parse_malformed_json() wraps every other exception; only parse errors have text meant for the caller
             cause = e.__cause__

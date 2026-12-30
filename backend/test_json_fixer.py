@@ -671,7 +671,7 @@ TOO_DEEP = pytest.mark.parametrize(
 def test_upload_rejects_json_nested_too_deeply(text):
     result = _post_upload(content=text.encode())
     assert result.status_code == 400
-    assert result.json["error"] == "Failed to parse JSON: nested too deeply, the limit is 10 levels"
+    assert result.json["error"] == "Failed to parse JSON: over the limit of 10 levels or 100000 lists and objects"
 
 
 @TOO_DEEP
@@ -679,7 +679,7 @@ def test_fix_json_rejects_malformed_json_nested_too_deeply(text):
     with patch("app.fix_malformed_json") as spy:
         result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
     assert result.status_code == 400
-    assert result.json["error"] == "'malformed_json' could not be processed: nested too deeply, the limit is 10 levels"
+    assert result.json["error"] == "'malformed_json' could not be processed: over the limit of 10 levels or 100000 lists and objects"
     spy.assert_not_called()
 
 
@@ -692,7 +692,7 @@ MANY = "[" + "{}," * (MAX_JSON_CONTAINERS - 1) + "{}]"
     ids=["one over", "one over, double-encoded", "escaped brackets"],
 )
 def test_too_many_lists_and_objects_are_rejected(text):
-    message = "too many lists and objects, the limit is 100000"
+    message = "over the limit of 10 levels or 100000 lists and objects"
     result = _post_upload(content=text.encode())
     assert result.status_code == 400
     assert result.json["error"] == f"Failed to parse JSON: {message}"
