@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from './App';
@@ -156,4 +156,15 @@ test('ignores empty JSON', async () => {
   await user.click(screen.getByRole('button', { name: /Debug: Fix Raw JSON/ }));
   await user.click(screen.getByRole('button', { name: 'Fix JSON' }));
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('sends one request when submitted twice at once', async () => {
+  fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+  renderApp();
+  const form = screen.getByRole<HTMLButtonElement>('button', { name: SUBMIT }).form!;
+  await act(async () => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

@@ -145,11 +145,14 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
 | `frontend/src/components/form.component.tsx` | Main UI component |
-| `frontend/src/App.test.tsx`, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
-| `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; Vitest settings |
+| `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
+| `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; `@/` imports (`paths` in `tsconfig.app.json`); Vitest settings |
 | `backend/.python-version` | Pins Render's Python (3.14.3); Render reads it even without a Blueprint |
 | `frontend/src/styles/global.css` | Tailwind 4 entry (`@import "tailwindcss"`) + `@theme` overrides |
 | `render.yaml` | Reference deployment config; **not applied** by the live services |
+| `GLOSSARY.md` | What the app's terms mean (export, record, result…); use them in names and docs |
 | `ARCHITECTURE.md` | Technical reference: field mapping, SQL strategy, WSDOT endpoint history, deployment |
 | `TUTORIAL.md` | Operator guide: fetch → generate → import → refresh; troubleshooting |
 | `DEPENDENCY_UPGRADE_PLAN.md` | Nov 2026 upgrade plan, all phases done; deferrals and rationale |
@@ -264,9 +267,9 @@ WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown
 
 **Frontend** (in `frontend/`):
 
-- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`; `src/test/setup.ts`
-  stubs the browser APIs jsdom lacks. Find elements by role or label, never by class, so the tests
-  survive a restyle.
+- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`, and the hook
+  and library have their own tests beside them; `src/test/setup.ts` stubs the browser APIs
+  jsdom lacks. Find elements by role or label, never by class, so the tests survive a restyle.
 - `npm run typecheck` (`tsc -b`): **`npm run build` does not type-check** (it's `vite build` only), so run this separately.
 - `npm run lint` (ESLint 10 flat config + React Compiler rules) and `npm run build`.
 - **Visual regression check used for upgrades:** in the browser, snapshot `getComputedStyle` of

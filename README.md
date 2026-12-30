@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.25
+**Version:** 1.0.26
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -115,6 +115,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 | Document | Purpose |
 | -------- | ------- |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Technical reference: field mapping, SQL strategy, API details, database schema |
+| [`GLOSSARY.md`](GLOSSARY.md) | What the app's terms mean |
 | [`TUTORIAL.md`](TUTORIAL.md) | Operator runbook: fetch → import → refresh → validate |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How changes are made, coding standards, hooks (`npm install` at the root) |
 | [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability privately |
@@ -132,6 +133,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-29 — Move the export logic into a hook
+
+- The API call, download and error handling moved out of `form.component.tsx` into `useSqlExport` and
+  `lib/sql-export.ts`, ready for the restyle. The screen looks and reads the same. The hook also keeps
+  each export's outcome in memory, with the file's record count.
+- Submitting the form twice at the same instant now sends one request instead of two.
+- New `GLOSSARY.md`, and `@/` imports for `frontend/src/` (#119). Bumped version to 1.0.26.
 
 ### 2026-12-29 — Add frontend tests
 

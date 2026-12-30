@@ -431,7 +431,9 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
 | `frontend/src/components/form.component.tsx` | Main UI component |
-| `frontend/src/App.test.tsx`, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
+| `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `backend/.python-version` | Pins the backend's Python version on Render |
 | `render.yaml` | Reference Render config (not applied by the live services; see below) |
 
@@ -618,8 +620,8 @@ phases 1–3 must complete before 4–6.
 
 | Tool | Purpose | Notes |
 | --- | --- | --- |
-| `@tanstack/react-query` v5 | Server state, mutation lifecycle | `useMutation` for POST → blob download; `isPending`, `isError`, `isSuccess` replace manual state |
-| `Blob` + `URL.createObjectURL` | SQL file download | Triggered in `onSuccess` callback of `useMutation` |
+| `@tanstack/react-query` v5 | Server state, mutation lifecycle | `useMutation` for each POST; `useSqlExport` wraps the export's and keeps its outcomes |
+| `Blob` + `URL.createObjectURL` | SQL file download | `downloadFile` in `lib/sql-export.ts`, called by `useSqlExport` before it reads the record count |
 | React `useState` | UI-only state (mode, dates, debug toggle) | Existing pattern in `form.component.tsx` |
 
 ### Operator Tools (external)

@@ -1,20 +1,11 @@
 import React, { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { useSqlExport } from '@/hooks/use-sql-export';
+import { MODES, type Mode } from '@/lib/sql-export';
 import './form.styles.css';
-
-const MODES = ['Pedestrian', 'Bicyclist'] as const;
-type Mode = typeof MODES[number];
 
 const today = new Date().toISOString().slice(0, 10);
 const startOfYear = `${new Date().getFullYear()}-01-01`;
-
-const toApiDate = (d: string) => d.replace(/-/g, '');
-
-interface FetchSqlVariables {
-  mode: Mode;
-  startDate: string;
-  endDate: string;
-}
 
 interface FixJsonResult {
   fixed_json: string;
@@ -30,38 +21,9 @@ const FormComponent: React.FC = () => {
   const [showDebug, setShowDebug] = useState<boolean>(false);
   const [debugInput, setDebugInput] = useState<string>('');
 
-  const fetchSqlMutation = useMutation<Blob, Error, FetchSqlVariables>({
-    mutationFn: async ({ mode, startDate, endDate }) => {
-      const response = await fetch('/api/fetch-and-generate-sql', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode,
-          start_date: toApiDate(startDate),
-          end_date: toApiDate(endDate),
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({
-          error: `HTTP ${response.status}: ${response.statusText}`,
-        }));
-        throw new Error(errorData.error || `HTTP ${response.status}`);
-      }
-
-      return response.blob();
-    },
-    onSuccess: (blob, { mode, startDate, endDate }) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `crashmap_${mode.toLowerCase()}_${toApiDate(startDate)}_${toApiDate(endDate)}.sql`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    },
-  });
+  const { start, isPending, exports } = useSqlExport();
+  // The last result disappears while a new export runs.
+  const result = isPending ? undefined : exports[0];
 
   const fixJsonMutation = useMutation<FixJsonResult, Error, string>({
     mutationFn: async (malformedJson) => {
@@ -89,7 +51,7 @@ const FormComponent: React.FC = () => {
       setDateError('Start date must be before end date.');
       return;
     }
-    fetchSqlMutation.mutate({ mode, startDate, endDate });
+    start({ mode, startDate, endDate });
   };
 
   const handleFixJson = (e: React.FormEvent) => {
@@ -147,18 +109,18 @@ const FormComponent: React.FC = () => {
         <button
           type="submit"
           className="submit-button"
-          disabled={fetchSqlMutation.isPending}
+          disabled={isPending}
         >
-          {fetchSqlMutation.isPending
+          {isPending
             ? 'Fetching from WSDOT…'
             : 'Fetch from WSDOT & Download SQL'}
         </button>
 
         {dateError && <div className="error-message">{dateError}</div>}
-        {fetchSqlMutation.isError && (
-          <div className="error-message">{fetchSqlMutation.error.message}</div>
+        {result?.ok === false && (
+          <div className="error-message">{result.message}</div>
         )}
-        {fetchSqlMutation.isSuccess && (
+        {result?.ok && (
           <div className="success-message">SQL file downloaded successfully.</div>
         )}
       </form>
