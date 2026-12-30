@@ -167,5 +167,8 @@ cython_debug/
 # Root repo tooling (husky, lint-staged)
 /node_modules/
 
+# Playwright traces from a failed smoke test
+/test-results/
+
 # Agent memory that must not be committed (clankers "Memory")
 memory/local/

@@ -162,8 +162,10 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `backend/requirements-dev.txt`, `backend/ruff.toml` | Test, coverage and lint tools (pytest, pytest-cov, ruff) and ruff's rule set (defaults plus bugbear `B`) |
 | `package.json`, `lint-staged.config.js`, `.husky/`, `.nvmrc` | Repo tooling only: pre-commit (ESLint on staged frontend files, then `scripts/gitleaks-staged.sh`) and commit-msg (`scripts/commit-msg.ts`, rules in `scripts/commit-msg-rules.ts`) hooks, set up by `npm install` at the root |
 | `.markdownlint-cli2.jsonc` | Markdown lint rules, from clankers; table pipe style (MD060) is off pending #51 |
-| `.github/workflows/` | `ci.yml` (the required `check` job and the `markdown` lint job), `codeql.yml`, `scorecard.yml`, `dependency-review.yml` (fails PRs adding a high advisory), `dependabot-auto-merge.yml` (dev-dependency patches only: the frontend `dev-patch` group, or a patch-only root `repo-tooling` update; after its own dependency review; Render then deploys them); actions pinned by SHA |
+| `.github/workflows/` | `ci.yml` (the required `check` job and the `markdown` lint job), `smoke.yml` (production smoke test after each push to `main`, daily and by hand), `codeql.yml`, `scorecard.yml`, `dependency-review.yml` (fails PRs adding a high advisory), `dependabot-auto-merge.yml` (dev-dependency patches only: the frontend `dev-patch` group, or a patch-only root `repo-tooling` update; after its own dependency review; Render then deploys them); actions pinned by SHA |
 | `scripts/change-guards.ts`, `scripts/change-guards-rules.ts` | CI check for weakened tests and suppressions in TS and Python, and PR size (tests in `scripts/__tests__/`). Verbatim copies of clankers `templates/change-guards/`: change the rules there and re-sync; settings in `scripts/change-guards.config.ts` |
+| `smoke/`, `playwright.config.ts` | Production smoke test (Playwright): the page loads and `/api/fix-json` answers. Never calls WSDOT |
+| `scripts/wait-for-deploy.ts`, `scripts/wait-for-deploy-rules.ts` | `smoke.yml` step: waits until the live site serves this commit's frontend build (tests in `scripts/__tests__/`) |
 | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/skills/code-review/` | PR reviewers' instructions (the skill is synced from clankers `skills/pr-review`) |
 | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/dependabot.yml` | Issue forms, PR template, weekly grouped updates |
 | `CONTRIBUTING.md`, `SECURITY.md` | Coding standards (also read by PR reviewers); vulnerability reporting |
@@ -251,6 +253,9 @@ tests and build, `ruff check` and `pytest test_json_fixer.py` with a coverage re
 suppression comments or net-removed assertions without a `Test-guard: <reason>` commit line). The
 WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown files
 (`npm run lint:md` at the root; rules in `.markdownlint-cli2.jsonc`).
+
+**Production smoke test** (at the root): `npx playwright install chromium` once, then `npm run smoke`.
+It tests the live site; set `SMOKE_URL` for another one. `smoke.yml` runs it after each push to `main`.
 
 **Backend** (in `backend/`, venv active; `pip install -r requirements-dev.txt` for the tools):
 

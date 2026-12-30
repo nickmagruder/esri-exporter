@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.0
+**Version:** 1.1.1
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -133,6 +133,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — Smoke test after each deploy
+
+- New `smoke` workflow: after a push to `main` it waits for Render to serve the new build, then checks
+  that the page loads and the API answers a known request that doesn't need WSDOT. It also runs daily
+  and by hand
+- Run it from a checkout with `npm run smoke` at the repo root
+- No app change. Bumped version to 1.1.1 (#56).
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 

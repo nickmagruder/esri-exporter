@@ -1,0 +1,84 @@
+name: smoke
+
+# Checks production after a deploy: the static site renders and the API answers
+# a known request (smoke/). Render deploys main through its own GitHub
+# integration and reports no deployments to GitHub, so there is no
+# `deployment_status` event to start from. A push to main starts this instead,
+# and it waits for the deploy.
+#
+# The daily run covers deploys that no push event announces: a merge made by
+# GITHUB_TOKEN (dependabot-auto-merge.yml) starts no workflow runs. Run it by
+# hand (`workflow_dispatch`, on main) after a dashboard deploy or rollback.
+#
+# A pull request that changes this workflow runs the tests against the current
+# production site, without waiting for a deploy.
+
+'on':
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/smoke.yml
+      - playwright.config.ts
+
+permissions:
+  contents: read
+
+# A newer push replaces the older deploy, so its run replaces the older run.
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    # Not in forks, whose pushes don't deploy this site.
+    if: github.repository == 'nickmagruder/esri-exporter'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # The API reports no version, so nothing shows when its deploy is done.
+      # Five minutes is an estimate; a slower deploy is tested on its old build.
+      - name: Give the API deploy time to finish
+        if: github.event_name == 'push'
+        run: sleep 300
+
+      # The same source gives the same asset names, so this commit's build
+      # shows whether the static site is serving it yet.
+      - name: Wait for the static site to serve this commit
+        if: github.event_name != 'pull_request'
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          node scripts/wait-for-deploy.ts
+
+      - name: Smoke test production
+        run: npm run smoke
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
