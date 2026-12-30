@@ -224,11 +224,12 @@ during SQL generation.
 
 ### Future Extensibility
 
-CrashMap may expand to include motor vehicle crashes. A new mode in the UI needs two changes:
+CrashMap may expand to include motor vehicle crashes. A new mode in the UI needs these changes:
 
 - `MODES` in `frontend/src/lib/sql-export.ts`, which fills the Mode selector
 - `_WSDOT_RPT_NAME` in `backend/app.py`, which maps each mode to a WSDOT report;
   `POST /api/fetch-and-generate-sql` rejects any mode that isn't in it
+- The `Unrecognized mode` message in `backend/app.py`, which names the accepted modes
 
 `POST /api/generate-sql` already accepts any single-line mode of up to 100 characters, because it doesn't call WSDOT.
 
@@ -582,7 +583,7 @@ issues.
 | Tool | Purpose | Notes |
 | --- | --- | --- |
 | `requests` | WSDOT API calls | Pinned in `backend/requirements.txt` |
-| `json` (stdlib) | JSON parsing | Already used in `fix_malformed_json()` |
+| `json` (stdlib) | JSON parsing | Used in `parse_malformed_json()` and `fix_malformed_json()` |
 | `io` / `werkzeug` | File upload handling (fallback) | Flask provides via `request.files` |
 | `datetime` (stdlib) | Date formatting | For header comment timestamps |
 

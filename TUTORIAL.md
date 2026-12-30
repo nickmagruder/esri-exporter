@@ -166,7 +166,8 @@ can manually copy the response from the browser and send it to the API as a file
 4. Find the `GetPublicPortalData` request in the Network tab
 5. Click it → **Response** tab → select all → copy
 6. In the pipeline, expand the **Debug: Fix Raw JSON** section and paste the response
-   to confirm the JSON parses correctly
+   to confirm the JSON parses correctly. Skip this step for a response of more than about three
+   years: the panel takes requests up to 4 MB, and the upload in step 7 up to 16 MB
 7. To generate SQL, save the copied response as a UTF-8 `.txt` file (with or without a byte
    order mark) and send it to `POST /api/generate-sql` with `curl` or a tool like Insomnia/Postman
    (see `ARCHITECTURE.md` §7). The UI has no upload:
