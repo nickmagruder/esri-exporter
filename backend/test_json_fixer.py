@@ -468,7 +468,11 @@ def _post_upload(batch_size=None, mode="Pedestrian", content=b'[{"ColliRptNum": 
     form = {"mode": mode, "file": (io.BytesIO(content), "data.txt")}
     if batch_size is not None:
         form["batch_size"] = batch_size
-    return app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
+    response = app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
+    # The test client keeps a large upload in a temporary file until the response is closed.
+    response.get_data()
+    response.close()
+    return response
 
 
 @pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
@@ -656,8 +660,8 @@ def _nested(levels):
 
 TOO_DEEP = pytest.mark.parametrize(
     "text",
-    [_nested(11), json.dumps(_nested(11)), _nested(900), "[" * 90_000, json.dumps("[" * 90_000), '{"a":' * 11 + "1" + "}" * 11],
-    ids=["one over", "one over, double-encoded", "900 levels", "past Python's limit", "past it, double-encoded", "objects"],
+    [_nested(11), json.dumps(_nested(11)), _nested(900), _nested(90_000), json.dumps(_nested(90_000)), '{"a":' * 11 + "1" + "}" * 11],
+    ids=["one over", "one over, double-encoded", "900 levels", "90,000 levels", "90,000 levels, double-encoded", "objects"],
 )
 
 

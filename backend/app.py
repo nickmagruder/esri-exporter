@@ -466,6 +466,8 @@ if FLASK_AVAILABLE:
             raw_content = uploaded_file.read().decode("utf-8")
         except UnicodeDecodeError:
             return jsonify({"error": "Failed to read file: expected UTF-8 text"}), 400
+        finally:
+            uploaded_file.close()
 
         try:
             records = parse_malformed_json(raw_content)
