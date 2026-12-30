@@ -320,6 +320,8 @@ MAX_REQUEST_MB = 4
 # All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them; one year is about 1.3 MB.
 MAX_UPLOAD_MB = 16
 _JSON_OBJECT_ERROR = "Request body must be a JSON object"
+_INVALID_JSON_ERROR = "Request body must be valid JSON"
+_CONTENT_TYPE_ERROR = "Content-Type must be application/json"
 _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
 
 
@@ -432,9 +434,9 @@ if FLASK_AVAILABLE:
         except RequestEntityTooLarge:
             raise
         except BadRequest:
-            return jsonify({"error": "Request body must be valid JSON"}), 400
+            return jsonify({"error": _INVALID_JSON_ERROR}), 400
         except UnsupportedMediaType:
-            return jsonify({"error": "Content-Type must be application/json"}), 415
+            return jsonify({"error": _CONTENT_TYPE_ERROR}), 415
         except JsonLimitError:
             return jsonify({"error": f"JSON is {_JSON_LIMIT_ERROR}"}), 400
         except ValueError as e:
@@ -536,6 +538,7 @@ if FLASK_AVAILABLE:
           batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
+        Returns 400: { "error": "Request body must be valid JSON" } (also for an empty body)
         Returns 400: { "error": "Request body must be a JSON object" }
         Returns 400: { "error": "Missing required field: <field>" }
         Returns 400: { "error": "Unrecognized mode: ..." }
@@ -543,6 +546,7 @@ if FLASK_AVAILABLE:
         Returns 400: { "error": "start_date must not be after end_date" }
         Returns 400: { "error": "JSON is over the limit of ..." }
         Returns 413: { "error": "Request is too large" } for a body over MAX_REQUEST_MB
+        Returns 415: { "error": "Content-Type must be application/json" }
         Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
         Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
@@ -552,6 +556,10 @@ if FLASK_AVAILABLE:
         """
         try:
             data = read_request_json()
+        except BadRequest:
+            return jsonify({"error": _INVALID_JSON_ERROR}), 400
+        except UnsupportedMediaType:
+            return jsonify({"error": _CONTENT_TYPE_ERROR}), 415
         except JsonLimitError:
             return jsonify({"error": f"JSON is {_JSON_LIMIT_ERROR}"}), 400
         if not isinstance(data, dict):

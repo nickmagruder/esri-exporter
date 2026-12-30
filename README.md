@@ -139,6 +139,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - `backend/test_e2e.py` parses WSDOT's response with `parse_malformed_json()`, as both SQL endpoints do,
   so a live run also covers the JSON limits (#136). No app change. Bumped version to 1.1.5.
 
+### 2026-12-30 — JSON errors for invalid fetch requests
+
+- `POST /api/fetch-and-generate-sql` returns a JSON 400 for an empty or invalid JSON body, and a JSON
+  415 for a `Content-Type` that isn't JSON, instead of an HTML error page (#130). Bumped version to 1.1.4.
+
 ### 2026-12-30 — Limit request size and JSON nesting
 
 - JSON over 10 levels deep, or with more than 100,000 lists and objects, returns 400 when it is in
