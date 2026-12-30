@@ -167,9 +167,9 @@ can manually copy the response from the browser and send it to the API as a file
 5. Click it → **Response** tab → select all → copy
 6. In the pipeline, expand the **Debug: Fix Raw JSON** section and paste the response
    to confirm the JSON parses correctly
-7. To generate SQL, save the copied response as a UTF-8 `.txt` file and send it to
-   `POST /api/generate-sql` with `curl` or a tool like Insomnia/Postman (see `ARCHITECTURE.md` §7).
-   The UI has no upload:
+7. To generate SQL, save the copied response as a UTF-8 `.txt` file (with or without a byte
+   order mark) and send it to `POST /api/generate-sql` with `curl` or a tool like Insomnia/Postman
+   (see `ARCHITECTURE.md` §7). The UI has no upload:
 
    ```bash
    curl --fail-with-body -F "file=@response.txt" -F "mode=Pedestrian" \
@@ -396,6 +396,10 @@ under-counts may indicate a failed or incomplete import batch.
 **Direct fetch path:** The WSDOT API may be temporarily unavailable or the date range
 may have returned an invalid response or timed out. Try a narrower date range, or wait and retry.
 Use the DevTools fallback (see Stage 1) if the API is consistently unreachable.
+
+**`Invalid <field> in record <number>`:** That record has a latitude, longitude or number of
+involved persons that isn't valid. Retrying won't help, and neither will the upload fallback, which
+refuses the same record. Split the date range into shorter exports to leave the record out.
 
 **`WSDOT API request failed (HTTP 404)`:** WSDOT has moved the endpoint. This
 happened in 2026, when `CrashDataPortalService.svc/REST/` became

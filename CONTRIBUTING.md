@@ -63,8 +63,9 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
 
 ### Tests
 
-- `frontend/src/App.test.tsx` (Vitest, `npm test` in `frontend/`) covers the form,
-  and the export hook and library have tests beside them; add tests when behaviour changes.
+- `frontend/src/App.test.tsx` and `frontend/src/components/export-form.test.tsx`
+  (Vitest, `npm test` in `frontend/`) cover the form, and the export hook and library
+  have tests beside them; add tests when behaviour changes.
 - `backend/test_json_fixer.py` (pytest) covers parsing, SQL generation and the API
   endpoints; add tests with every change there.
 - `backend/test_e2e.py` calls the live WSDOT API; run it by hand for changes

@@ -125,12 +125,12 @@ panel only formats a pasted response.
 ### Response Format
 
 The API returns a single-line JSON *string* whose contents are the JSON array of records.
-`fix_malformed_json()` unwraps it.
+`parse_malformed_json()` unwraps it, reading the same input as the older `fix_malformed_json()`.
 
 - **Current endpoint** (`Api/CrashDataPortalService`, `application/json`): encoded once —
   `"[{\"ColliRptNum\":\"3926011\", ...}]"`.
 - **Legacy endpoint and older saved samples** (e.g. `backend/seattle short.txt`): encoded
-  twice, as below. `fix_malformed_json()` handles both forms; the decoded records have the
+  twice, as below. Both functions handle both forms; the decoded records have the
   same 14 fields either way.
 
 Verified 2026-11-16: January 2025 data from the new endpoint matched the February 2026
@@ -230,7 +230,7 @@ CrashMap may expand to include motor vehicle crashes. A new mode in the UI needs
 - `_WSDOT_RPT_NAME` in `backend/app.py`, which maps each mode to a WSDOT report;
   `POST /api/fetch-and-generate-sql` rejects any mode that isn't in it
 
-`POST /api/generate-sql` already accepts any single-line mode, because it doesn't call WSDOT.
+`POST /api/generate-sql` already accepts any single-line mode of up to 100 characters, because it doesn't call WSDOT.
 
 ---
 
@@ -314,6 +314,8 @@ Examples:
 - `O'Brien` → `'O''Brien'`
 - `""` (empty `AgeGroup`) → `NULL`; other empty strings stay `''`
 - `'` (`RegionName` or `CityName` placeholder) → `NULL`
+
+Numeric values must be real numbers within the column's range. A missing or `null` value becomes `NULL`; anything else rejects the request.
 
 ### CrashDate Derivation
 
@@ -406,8 +408,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 │  POST /api/fetch-and-generate-sql                        │
 │    1. Build WSDOT URL from mode + date range             │
 │    2. requests.get(wsdot_url) → raw response             │
-│    3. fix_malformed_json()  ← reused unchanged           │
-│    4. json.loads() → list of crash dicts                 │
+│    3. parse_malformed_json() → unwrap, check the limits  │
+│    4. Check for a list of crash dicts                    │
 │    5. generate_sql(records, mode, batch_size)            │
 │    6. Return .sql as file download                       │
 │                                                          │
@@ -433,7 +435,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | File | Role |
 |------|------|
 | `backend/app.py` | Flask app — JSON fixer + SQL generator + API endpoints |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()`, `generate_sql()` and the API endpoints |
+| `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
 | `frontend/src/App.tsx` | Page layout: header, skip link and the three panels |
@@ -443,7 +445,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `frontend/src/components/ui/` | Components added from derailleur; don't edit here |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
-| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/src/lib/local-date.ts` | Today's local date, and the page-return events that refresh it |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the form, hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `backend/.python-version` | Pins the backend's Python version on Render |
 | `render.yaml` | Reference Render config (not applied by the live services; see below) |
 
@@ -499,7 +502,9 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+**Response 400:** the body is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or `malformed_json` is missing, not a string, over a JSON limit or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 4 MB. This applies to every endpoint except `generate-sql`.
 
 **Response 415:** the `Content-Type` isn't JSON.
 
@@ -525,11 +530,11 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`. A body that isn't valid JSON also gets 400, but with Flask's HTML error page.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
-**Response 415:** the `Content-Type` isn't JSON (also Flask's HTML error page).
+**Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
 
-**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
+**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` Exception text and upstream bodies are logged server-side, not returned.
 
 **Response 504:** WSDOT timed out; retry or narrow the date range.
 
@@ -542,12 +547,16 @@ For cases where direct API fetch is unavailable. The UI doesn't call it; use `cu
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value without a NUL |
+| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value of at most 100 characters without a NUL |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }` (or `file`), or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `file`), or a message for an invalid `mode` (contains a newline or a NUL, or is over 100 characters) or `batch_size`. A number that isn't valid for its column gives `Invalid <field> in record <number>`. A bad file gives `Failed to read file: expected UTF-8 text` (a leading byte order mark is accepted) or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
+
+**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
 
 ---
 
@@ -628,9 +637,9 @@ views. They will not reflect new data until both views are refreshed.
 | Large date ranges time out | Medium | High | 120-second worker timeout on Render (§6); 504 message asks for a narrower range; the UI shows progress |
 | WSDOT export format adds or removes fields | Medium | High | Unknown fields are ignored and missing ones become `NULL`, with no warning; `backend/test_e2e.py` checks the live format when run by hand |
 | `RegionName: "'"` data quality issue | High | Low | A `'` placeholder in `RegionName` or `CityName` → `NULL` |
-| Quotes in crash data break the SQL | Medium | High | Text columns are quoted, with `'` doubled (§5). The values aren't otherwise checked, so only use responses that come from WSDOT, and look over the script before running it |
+| Quotes or bad numbers in crash data break the SQL | Low | High | Text columns are quoted, with `'` doubled, and numeric columns accept only numbers in range (§5). Look over the script before running it |
 | Operator runs bicyclist import before pedestrian | Medium | Low | The guarded upsert gives the same result in either order (§5) |
-| Missing or bad coordinates | Low | Medium | Missing ones are inserted as `NULL`; ranges are not checked |
+| Missing or bad coordinates | Low | Medium | Missing ones are inserted as `NULL`; a value outside the valid range rejects the request |
 | Wrong mode selected | Medium | High | The result panel shows the mode and record count after the download, before the import; `TUTORIAL.md` covers fixing imported rows |
 | Render DB PostGIS extension not enabled | Low | High | Verify once with `SELECT PostGIS_Version();` |
 

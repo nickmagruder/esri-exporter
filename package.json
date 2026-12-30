@@ -1,7 +1,7 @@
 {
   "name": "esri-exporter-repo",
   "private": true,
-  "description": "Repo tooling only (hooks and their tests). The app lives in frontend/ and backend/.",
+  "description": "Repo tooling only (hooks, their tests and the production smoke test). The app lives in frontend/ and backend/.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -10,10 +10,12 @@
   "scripts": {
     "test": "vitest run scripts",
     "guards": "node scripts/change-guards.ts",
+    "smoke": "playwright test",
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "prepare": "husky"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
     "markdownlint-cli2": "0.25.0",

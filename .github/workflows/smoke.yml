@@ -1,0 +1,93 @@
+name: smoke
+
+# Checks production after a deploy: the static site renders and the API answers
+# a known request (smoke/). Render deploys main through its own GitHub
+# integration and reports no deployments to GitHub, so there is no
+# `deployment_status` event to start from. A push to main starts this instead,
+# and it waits for the deploy.
+#
+# The daily run covers deploys that no push event announces: a merge made by
+# GITHUB_TOKEN (dependabot-auto-merge.yml) starts no workflow runs. It stays red
+# while the site doesn't serve main's build, for example after a rollback.
+#
+# Run it by hand (`workflow_dispatch`) after a dashboard deploy or rollback: it
+# tests whatever is live, without waiting for a build.
+#
+# A pull request that changes the smoke test runs it against the current
+# production site, also without waiting. One that changes the UI and the test
+# together fails here until it deploys, so keep this check optional.
+
+'on':
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/smoke.yml
+      - playwright.config.ts
+      - smoke/**
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: read
+
+# A newer push replaces the older deploy, so its run replaces the older run.
+# The event name keeps a daily or manual run from cancelling a push run.
+concurrency:
+  group: smoke-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    # Not in forks, whose pushes don't deploy this site.
+    if: github.repository == 'nickmagruder/esri-exporter'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # The API reports no version, so nothing shows when its deploy is done.
+      # Five minutes is an estimate. A slower or failed API deploy is tested on
+      # its old build and passes, even when the static site is already new.
+      - name: Give the API deploy time to finish
+        if: github.event_name == 'push'
+        run: sleep 300
+
+      # The same source gives the same asset names, so this commit's build
+      # shows whether the static site is serving it yet.
+      - name: Wait for the static site to serve this commit
+        if: github.event_name == 'push' || github.event_name == 'schedule'
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          node scripts/wait-for-deploy.ts
+
+      - name: Smoke test production
+        run: npm run smoke
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { localDate, onReturnToPage } from '@/lib/local-date';
 import { MODES, type ExportRequest, type Mode } from '@/lib/sql-export';
 
-const today = new Date().toISOString().slice(0, 10);
 const startOfYear = `${new Date().getFullYear()}-01-01`;
 
 export function ExportForm({
@@ -17,7 +17,9 @@ export function ExportForm({
 }) {
   const [mode, setMode] = useState<Mode>('Pedestrian');
   const [startDate, setStartDate] = useState(startOfYear);
-  const [endDate, setEndDate] = useState(today);
+  const today = useSyncExternalStore(onReturnToPage, localDate);
+  // Null until someone edits End Date; until then it follows today's date.
+  const [pickedEndDate, setPickedEndDate] = useState<string | null>(null);
   const [dateError, setDateError] = useState('');
 
   const handleSubmit = (e: FormEvent) => {
@@ -25,6 +27,8 @@ export function ExportForm({
     // The button stays focusable while an export runs, so ignore presses here.
     if (isPending) return;
     setDateError('');
+    // Read the clock again: the tab may have stayed open past midnight.
+    const endDate = pickedEndDate ?? localDate();
     if (startDate > endDate) {
       setDateError('Start date must be before end date.');
       return;
@@ -57,8 +61,8 @@ export function ExportForm({
           <Input
             id="endDate"
             type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            value={pickedEndDate ?? today}
+            onChange={(e) => setPickedEndDate(e.target.value)}
             required
           />
         </Field>
