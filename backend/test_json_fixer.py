@@ -16,6 +16,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 import requests
+from werkzeug.datastructures import FileStorage
+from werkzeug.test import encode_multipart
 from app import MAX_JSON_CONTAINERS, MAX_JSON_DEPTH, app, fix_malformed_json, generate_sql, parse_malformed_json
 
 SAMPLE_FILE = os.path.join(os.path.dirname(__file__), "seattle short.txt")
@@ -465,14 +467,14 @@ def _post_fetch(**overrides):
 
 def _post_upload(batch_size=None, mode="Pedestrian", content=b'[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'):
     """POST a file, by default with two records, to the upload endpoint."""
-    form = {"mode": mode, "file": (io.BytesIO(content), "data.txt")}
+    form = {"mode": mode, "file": FileStorage(io.BytesIO(content), "data.txt")}
     if batch_size is not None:
         form["batch_size"] = batch_size
-    response = app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
-    # The test client keeps a large upload in a temporary file until the response is closed.
-    response.get_data()
-    response.close()
-    return response
+    # Encoded here because the test client leaves a temporary file open for a large form.
+    boundary, body = encode_multipart(form)
+    return app.test_client().post(
+        "/api/generate-sql", data=body, content_type=f"multipart/form-data; boundary={boundary}"
+    )
 
 
 @pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
