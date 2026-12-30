@@ -487,7 +487,7 @@ if FLASK_AVAILABLE:
 
         uploaded_file = request.files["file"]
         try:
-            raw_content = uploaded_file.read().decode("utf-8")
+            raw_content = uploaded_file.read().decode("utf-8-sig")
         except UnicodeDecodeError:
             return jsonify({"error": "Failed to read file: expected UTF-8 text"}), 400
 
