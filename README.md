@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.9
+**Version:** 1.1.11
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — Keep exception text out of record error responses
+
+- The two SQL endpoints now build the `Invalid <field> in record <number>` error from the field
+  and record number, not from the exception's text (CodeQL `py/stack-trace-exposure`).
+- The response text is unchanged. Bumped version to 1.1.11.
 
 ### 2026-12-30 — Check the docs against the code
 
