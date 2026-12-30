@@ -14,7 +14,7 @@ The full workflow has five stages, plus a one-time database preparation stage fo
 1. **Fetch** — The pipeline calls the WSDOT API directly; you select mode and date range in the UI
 2. **Generate** — The pipeline converts the response to SQL and offers a `.sql` file download
 3. **Import** — Run the `.sql` file against CrashMap's PostgreSQL database
-4. **Refresh** — Refresh CrashMap's materialized views so new data appears in the app
+4. **Refresh** — Refresh CrashMap's materialized views so the filters include the new data
 5. **Validate** — Run data integrity checks to confirm the import is complete and correct
 
 > **Important — Pedestrian data is authoritative for shared crashes.**
@@ -172,9 +172,11 @@ can manually copy the response from the browser and send it to the API as a file
    The UI has no upload:
 
    ```bash
-   curl -F "file=@response.txt" -F "mode=Pedestrian" -o crashmap_pedestrian.sql \
-     http://localhost:5000/api/generate-sql
+   curl --fail-with-body -F "file=@response.txt" -F "mode=Pedestrian" \
+     -o crashmap_pedestrian.sql http://localhost:5000/api/generate-sql
    ```
+
+   If `curl` reports an error, `crashmap_pedestrian.sql` holds the error message, not SQL: don't import it.
 
 The raw response is a single line of escaped JSON (a JSON string containing the array) — this is expected.
 

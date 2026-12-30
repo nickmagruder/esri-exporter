@@ -411,7 +411,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 │    5. generate_sql(records, mode, batch_size)            │
 │    6. Return .sql as file download                       │
 │                                                          │
-│  POST /api/generate-sql  (fallback: file upload)     │
+│  POST /api/generate-sql  (fallback: file upload)         │
 │  POST /api/fix-json       (debug utility)                │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -525,7 +525,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`. A body that isn't valid JSON also gets 400, but with Flask's HTML error page.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`. A body that isn't valid JSON also gets 400, but with Flask's HTML error page.
 
 **Response 415:** the `Content-Type` isn't JSON (also Flask's HTML error page).
 
@@ -628,7 +628,7 @@ views. They will not reflect new data until both views are refreshed.
 | Large date ranges time out | Medium | High | 120-second worker timeout on Render (§6); 504 message asks for a narrower range; the UI shows progress |
 | WSDOT export format adds or removes fields | Medium | High | Unknown fields are ignored and missing ones become `NULL`, with no warning; `backend/test_e2e.py` checks the live format when run by hand |
 | `RegionName: "'"` data quality issue | High | Low | A `'` placeholder in `RegionName` or `CityName` → `NULL` |
-| Quotes in crash data break the SQL | Medium | High | String values are quoted, with `'` doubled (§5) |
+| Quotes in crash data break the SQL | Medium | High | Text columns are quoted, with `'` doubled (§5). The values aren't otherwise checked, so only use responses that come from WSDOT, and look over the script before running it |
 | Operator runs bicyclist import before pedestrian | Medium | Low | The guarded upsert gives the same result in either order (§5) |
 | Missing or bad coordinates | Low | Medium | Missing ones are inserted as `NULL`; ranges are not checked |
 | Wrong mode selected | Medium | High | The result panel shows the mode and record count after the download, before the import; `TUTORIAL.md` covers fixing imported rows |
