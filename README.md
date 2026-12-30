@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.0
+**Version:** 1.1.1
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -133,6 +133,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — Default End Date to the local date
+
+- End Date defaults to today in your time zone, not the UTC date, and moves to the new day in a tab
+  left open past midnight; a date you picked stays
+- No backend change. Bumped version to 1.1.1 (#121).
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 
