@@ -1,7 +1,7 @@
 try:
     from flask import Flask, jsonify, request
     from flask_cors import CORS
-    from werkzeug.exceptions import BadRequest, UnsupportedMediaType
+    from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
     import requests
 
     FLASK_AVAILABLE = True
@@ -81,6 +81,80 @@ def fix_malformed_json(malformed_json_string):
         raise ValueError(f"Unable to parse JSON: {str(e)}") from e
     except Exception as e:
         raise ValueError(f"Error processing JSON: {str(e)}") from e
+
+
+# WSDOT responses are a list of flat objects: two levels.
+MAX_JSON_DEPTH = 10
+# One object per record: about 22,400 for all pedestrian records from 2015 to 2025.
+MAX_JSON_CONTAINERS = 100_000
+_TOO_DEEP = f"nested too deeply, the limit is {MAX_JSON_DEPTH} levels"
+_TOO_MANY = f"too many lists and objects, the limit is {MAX_JSON_CONTAINERS}"
+
+
+class JsonLimitError(ValueError):
+    """The JSON is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS; the message is safe to show."""
+
+
+def _is_too_deep(data):
+    """Return whether parsed JSON has more than MAX_JSON_DEPTH levels of lists and objects."""
+    level = [data]
+    for _ in range(MAX_JSON_DEPTH):
+        level = [
+            child
+            for parent in level
+            if isinstance(parent, (dict, list))
+            for child in (parent.values() if isinstance(parent, dict) else parent)
+            if isinstance(child, (dict, list))
+        ]
+    return bool(level)
+
+
+def parse_malformed_json(malformed_json_string):
+    """
+    Parse malformed/double-encoded JSON and check its limits.
+
+    Reads the same input as fix_malformed_json() but returns the data, without building indented text
+    that can be many times larger than the input.
+
+    Raises:
+        JsonLimitError: If the JSON is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS
+        ValueError: If the JSON cannot be parsed; the cause is the original exception
+    """
+    try:
+        data = _unwrap_json(malformed_json_string.strip())
+    except JsonLimitError:
+        raise
+    except RecursionError as e:
+        raise JsonLimitError(_TOO_DEEP) from e
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Unable to parse JSON: {str(e)}") from e
+    except Exception as e:
+        raise ValueError(f"Error processing JSON: {str(e)}") from e
+    if _is_too_deep(data):
+        raise JsonLimitError(_TOO_DEEP)
+    return data
+
+
+def _load_json(text):
+    """Parse text, unless it has too many brackets. Counts first, as parsed empty lists take 40 times the space."""
+    if text.count("[") + text.count("{") > MAX_JSON_CONTAINERS:
+        raise JsonLimitError(_TOO_MANY)
+    return json.loads(text)
+
+
+def _unwrap_json(text):
+    """Parse text, removing layers of quote wrapping in the same order as fix_malformed_json()."""
+    original = text
+    for _ in range(5):
+        if text.startswith('"') and text.endswith('"'):
+            text = text[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+        try:
+            data = _load_json(text)
+            return _load_json(data) if isinstance(data, str) else data
+        except json.JSONDecodeError:
+            if text == original:
+                raise
+    return _load_json(text)
 
 
 def generate_sql(records, mode, batch_size=500):
@@ -218,6 +292,9 @@ def generate_sql(records, mode, batch_size=500):
 DEFAULT_BATCH_SIZE = 500
 MAX_BATCH_SIZE = 5000
 MAX_SLUG_LENGTH = 50
+MAX_REQUEST_MB = 4
+# All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them; one year is about 1.3 MB.
+MAX_UPLOAD_MB = 16
 _JSON_OBJECT_ERROR = "Request body must be a JSON object"
 _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
 
@@ -263,6 +340,7 @@ def sql_filename(mode):
 
 if FLASK_AVAILABLE:
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_MB * 1_000_000
     
     # Enable CORS for all routes
     try:
@@ -276,6 +354,11 @@ if FLASK_AVAILABLE:
             response.headers.add('Access-Control-Allow-Methods', 'GET,PUT,POST,DELETE,OPTIONS')
             return response
 
+    @app.errorhandler(RequestEntityTooLarge)
+    def request_too_large(_error):
+        # A form field over Flask's own limit (MAX_FORM_MEMORY_SIZE) also ends up here, so name no size.
+        return jsonify({"error": "Request is too large"}), 413
+
     @app.route("/api", methods=["GET"])
     def home():
         return jsonify({"message": "Welcome to the Python-React Starter Kit!"})
@@ -287,7 +370,8 @@ if FLASK_AVAILABLE:
         
         Expects JSON payload: {"malformed_json": "your_malformed_json_string_here"}
         Returns: {"fixed_json": "properly_formatted_json_string"}
-        Returns 400 for invalid or too deeply nested JSON, a body that isn't an object or a bad 'malformed_json'
+        Returns 400 for invalid JSON or JSON over a limit, a body that isn't an object or a bad 'malformed_json'
+        Returns 413 for a body over MAX_REQUEST_MB
         Returns 415 for a Content-Type that isn't JSON
         
         Example usage:
@@ -313,20 +397,26 @@ if FLASK_AVAILABLE:
             if not isinstance(malformed_json, str):
                 return jsonify({"error": "'malformed_json' must be a string"}), 400
 
+            # Checks the limits first: the indented text of deeply nested JSON can be huge.
+            parse_malformed_json(malformed_json)
             fixed_json = fix_malformed_json(malformed_json)
 
             return jsonify(
                 {"fixed_json": fixed_json, "message": "JSON successfully formatted"}
             )
 
+        except RequestEntityTooLarge:
+            raise
         except BadRequest:
             return jsonify({"error": "Request body must be valid JSON"}), 400
         except UnsupportedMediaType:
             return jsonify({"error": "Content-Type must be application/json"}), 415
         except RecursionError:
             return jsonify({"error": "Request body is nested too deeply"}), 400
+        except JsonLimitError as e:
+            return jsonify({"error": f"'malformed_json' could not be processed: {e}"}), 400
         except ValueError as e:
-            # fix_malformed_json() wraps every exception; only parse errors have text meant for the caller
+            # Both functions wrap every other exception; only parse errors have text meant for the caller
             if isinstance(e.__cause__, json.JSONDecodeError):
                 return jsonify({"error": str(e)}), 400
             app.logger.warning("fix-json could not process the input: %s", type(e.__cause__).__name__)
@@ -351,7 +441,9 @@ if FLASK_AVAILABLE:
         Returns 400: { "error": "Invalid <mode|batch_size>: ..." }
         Returns 400: { "error": "Failed to read file: expected UTF-8 text" }
         Returns 400: { "error": "Failed to parse JSON: <message>" }
+        Returns 413: { "error": "Request is too large" } for a request over MAX_UPLOAD_MB
         """
+        request.max_content_length = MAX_UPLOAD_MB * 1_000_000
         mode = request.form.get("mode", "").strip()
         if not mode:
             return jsonify({"error": "Missing required field: mode"}), 400
@@ -376,10 +468,12 @@ if FLASK_AVAILABLE:
             return jsonify({"error": "Failed to read file: expected UTF-8 text"}), 400
 
         try:
-            records = json.loads(fix_malformed_json(raw_content))
-        except (ValueError, RecursionError) as e:
-            # fix_malformed_json() wraps every exception; only parse errors have text meant for the caller
-            cause = e.__cause__ or e
+            records = parse_malformed_json(raw_content)
+        except JsonLimitError as e:
+            return jsonify({"error": f"Failed to parse JSON: {e}"}), 400
+        except ValueError as e:
+            # parse_malformed_json() wraps every other exception; only parse errors have text meant for the caller
+            cause = e.__cause__
             if isinstance(cause, json.JSONDecodeError):
                 return jsonify({"error": f"Failed to parse JSON: {str(e)}"}), 400
             app.logger.warning("generate-sql could not process the file: %s", type(cause).__name__)
@@ -498,8 +592,7 @@ if FLASK_AVAILABLE:
             return jsonify({"error": f"WSDOT API request failed{suffix}. Please retry."}), 502
 
         try:
-            fixed_json = fix_malformed_json(wsdot_resp.text)
-            records = json.loads(fixed_json)
+            records = parse_malformed_json(wsdot_resp.text)
         except ValueError as e:
             app.logger.warning("WSDOT response not parseable (rpt=%s): %r", rpt_name, e)
             records = None
