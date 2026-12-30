@@ -123,12 +123,12 @@ Paste or upload the raw response body copied from the browser DevTools Network t
 ### Response Format
 
 The API returns a single-line JSON *string* whose contents are the JSON array of records.
-`fix_malformed_json()` unwraps it.
+`parse_malformed_json()` unwraps it, reading the same input as the older `fix_malformed_json()`.
 
 - **Current endpoint** (`Api/CrashDataPortalService`, `application/json`): encoded once —
   `"[{\"ColliRptNum\":\"3926011\", ...}]"`.
 - **Legacy endpoint and older saved samples** (e.g. `backend/seattle short.txt`): encoded
-  twice, as below. `fix_malformed_json()` handles both forms; the decoded records have the
+  twice, as below. Both functions handle both forms; the decoded records have the
   same 14 fields either way.
 
 Verified 2026-11-16: January 2025 data from the new endpoint matched the February 2026
@@ -404,8 +404,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 │  POST /api/fetch-and-generate-sql                        │
 │    1. Build WSDOT URL from mode + date range             │
 │    2. requests.get(wsdot_url) → raw response             │
-│    3. fix_malformed_json()  ← reused unchanged           │
-│    4. json.loads() → list of crash dicts                 │
+│    3. parse_malformed_json() → unwrap, check the limits  │
+│    4. Check for a list of crash dicts                    │
 │    5. generate_sql(records, mode, batch_size)            │
 │    6. Return .sql as file download                       │
 │                                                          │
@@ -431,7 +431,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | File | Role |
 |------|------|
 | `backend/app.py` | Flask app — JSON fixer + SQL generator + API endpoints |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
+| `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
 | `frontend/src/App.tsx` | Page layout: header, skip link and the three panels |
@@ -494,7 +494,9 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+**Response 400:** the body is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or `malformed_json` is missing, not a string, over a JSON limit or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 4 MB. This applies to every endpoint except `generate-sql`.
 
 **Response 415:** the `Content-Type` isn't JSON.
 
@@ -520,7 +522,9 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+
+**Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
 
@@ -540,7 +544,11 @@ For cases where direct API fetch is unavailable.
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
+
+**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
 
 ---
 
@@ -561,7 +569,7 @@ phases 1–3 must complete before 4–6.
 **Goal:** Working `generate_sql()` function with unit tests.
 
 - Audit `fix_malformed_json()` for large-file robustness (currently processes strings
-  in memory; no changes expected for files up to ~50MB)
+  in memory; uploads are limited to 16 MB, see §7)
 - Implement `generate_sql(records, mode, batch_size=500) → str` in `backend/app.py`
 - Implement field mapping: NULL coercion, `'` sanitization, string escaping, `CrashDate`
   derivation (`"geom"` is a generated column — excluded from INSERT)

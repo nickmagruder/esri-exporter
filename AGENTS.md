@@ -73,8 +73,9 @@ Response size: ~1.1 MB per year of statewide data per mode. The initial backfill
 
 The WSDOT API response is a single-line JSON string containing the record array. The current
 endpoint encodes it once. The legacy endpoint and the saved samples encode it twice, with excessive
-quote escaping. The existing `fix_malformed_json()` function in `backend/app.py`
-handles all unwrapping and is not modified during the pipeline refactor.
+quote escaping. Both SQL endpoints unwrap it with `parse_malformed_json()` in `backend/app.py`,
+which returns the records and refuses JSON over 10 levels deep or 100,000 lists and objects. The older
+`fix_malformed_json()` reads the same input but returns indented text; only `/api/fix-json` uses it.
 
 ### SQL Output Strategy
 
@@ -138,9 +139,9 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 
 | File | Purpose |
 | --- | --- |
-| `backend/app.py` | Flask app — `fix_malformed_json()` + API endpoints |
+| `backend/app.py` | Flask app — `parse_malformed_json()`, `fix_malformed_json()`, `generate_sql()` + API endpoints |
 | `backend/requirements.txt` | Python deps (Flask, Flask-Cors, Gunicorn, requests) |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
+| `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
@@ -180,8 +181,8 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 ```
 
 Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatted" }`.
-Invalid or too deeply nested JSON, an empty body and valid JSON that isn't an object return 400; a
-`Content-Type` that isn't JSON returns 415.
+Invalid JSON, JSON over 10 levels deep or 100,000 lists and objects, an empty body and valid JSON that isn't an object
+return 400; a request over 4 MB returns 413; a `Content-Type` that isn't JSON returns 415.
 
 ### `POST /api/generate-sql` (implemented)
 
@@ -197,6 +198,7 @@ Response 400: { "error": "Invalid mode: must not contain a newline" }   (or "a n
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
+Response 413: { "error": "Request is too large" }   (over 16 MB)
 ```
 
 ### `POST /api/fetch-and-generate-sql` (implemented)
@@ -210,10 +212,14 @@ Request:  application/json
 
 Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Request body must be valid JSON" }   (also for an empty body)
 Response 400: { "error": "Request body must be a JSON object" }
 Response 400: { "error": "Unrecognized mode: <mode>" }
 Response 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: <what was expected>" }
 Response 400: { "error": "start_date must not be after end_date" }
+Response 400: { "error": "JSON is over the limit of 10 levels or 100000 lists and objects" }
+Response 413: { "error": "Request is too large" }   (over 4 MB)
+Response 415: { "error": "Content-Type must be application/json" }
 Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }   (no suffix without a response)
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
