@@ -136,8 +136,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
 ### 2026-12-30 — Default End Date to the local date
 
-- End Date defaults to today in your time zone, not the UTC date, and moves to the new day in a tab
-  left open past midnight; a date you picked stays
+- End Date defaults to today in your time zone, not the UTC date, and moves to the new day when you
+  come back to a tab left open past midnight, or submit it; a date you changed stays
 - No backend change. Bumped version to 1.1.1 (#121).
 
 ### 2026-12-29 — Restyle the exporter on derailleur

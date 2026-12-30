@@ -56,7 +56,7 @@ test.each([
 
 test('a picked End Date is kept after midnight', async () => {
   const { user, endDate } = renderForm();
-  // Picking the default day itself still counts as a choice.
+  // The field has to change to count as picked; it may end on the default day again.
   await user.clear(endDate);
   await user.type(endDate, '2026-03-09');
   passMidnight();

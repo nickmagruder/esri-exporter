@@ -442,7 +442,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
 | `frontend/src/lib/local-date.ts` | Today's local date, and the page-return events that refresh it |
-| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the form, hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `backend/.python-version` | Pins the backend's Python version on Render |
 | `render.yaml` | Reference Render config (not applied by the live services; see below) |
 
