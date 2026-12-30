@@ -7,11 +7,15 @@ name: smoke
 # and it waits for the deploy.
 #
 # The daily run covers deploys that no push event announces: a merge made by
-# GITHUB_TOKEN (dependabot-auto-merge.yml) starts no workflow runs. Run it by
-# hand (`workflow_dispatch`, on main) after a dashboard deploy or rollback.
+# GITHUB_TOKEN (dependabot-auto-merge.yml) starts no workflow runs. It stays red
+# while the site doesn't serve main's build, for example after a rollback.
 #
-# A pull request that changes this workflow runs the tests against the current
-# production site, without waiting for a deploy.
+# Run it by hand (`workflow_dispatch`) after a dashboard deploy or rollback: it
+# tests whatever is live, without waiting for a build.
+#
+# A pull request that changes the smoke test runs it against the current
+# production site, also without waiting. One that changes the UI and the test
+# together fails here until it deploys, so keep this check optional.
 
 'on':
   push:
@@ -23,13 +27,17 @@ name: smoke
     paths:
       - .github/workflows/smoke.yml
       - playwright.config.ts
+      - smoke/**
+      - package.json
+      - package-lock.json
 
 permissions:
   contents: read
 
 # A newer push replaces the older deploy, so its run replaces the older run.
+# The event name keeps a daily or manual run from cancelling a push run.
 concurrency:
-  group: smoke-${{ github.ref }}
+  group: smoke-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -57,7 +65,8 @@ jobs:
           npx playwright install --with-deps chromium
 
       # The API reports no version, so nothing shows when its deploy is done.
-      # Five minutes is an estimate; a slower deploy is tested on its old build.
+      # Five minutes is an estimate. A slower or failed API deploy is tested on
+      # its old build and passes, even when the static site is already new.
       - name: Give the API deploy time to finish
         if: github.event_name == 'push'
         run: sleep 300
@@ -65,7 +74,7 @@ jobs:
       # The same source gives the same asset names, so this commit's build
       # shows whether the static site is serving it yet.
       - name: Wait for the static site to serve this commit
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' || github.event_name == 'schedule'
         run: |
           npm --prefix frontend ci
           npm --prefix frontend run build
