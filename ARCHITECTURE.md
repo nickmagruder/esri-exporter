@@ -309,6 +309,8 @@ Examples:
 - `""` (empty) → `NULL`
 - `'` (RegionName placeholder) → `NULL`
 
+Numeric values must be real numbers within the column's range; anything else rejects the request.
+
 ### CrashDate Derivation
 
 `"CrashDate"` is a proper PostgreSQL `DATE` column used for range filtering in CrashMap.
@@ -526,7 +528,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 
 **Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
 
-**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
+**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` Exception text and upstream bodies are logged server-side, not returned.
 
 **Response 504:** WSDOT timed out; retry or narrow the date range.
 
@@ -539,12 +541,12 @@ For cases where direct API fetch is unavailable.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value without a NUL |
+| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value of at most 100 characters without a NUL |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL, or is over 100 characters) or `batch_size`. A number that isn't valid for its column gives `Invalid <field> in record <number>`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
 
 **Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
 
@@ -684,9 +686,9 @@ views. They will not reflect new data until both views are refreshed.
 | Large files cause Render request timeout | High | High | Chunked reads; raise Render service timeout to 120s; add progress indicator |
 | WSDOT export format adds or removes fields | Medium | High | Schema validation before SQL gen; log unknown fields as warnings |
 | `RegionName: "'"` data quality issue | High | Low | Normalize any value that is only whitespace or `'` → `NULL` |
-| SQL injection via crash data string values | Low | High | `''` escaping on all string values; never interpolate raw values via f-strings |
+| Quotes or bad numbers in crash data break the SQL | Low | High | Text columns are quoted, with `'` doubled, and numeric columns accept only numbers in range (§5). Look over the script before running it |
 | Operator runs bicyclist import before pedestrian | Medium | Medium | Warn prominently in TUTORIAL.md; consider a pipeline-level UI warning prompt |
-| Bad coordinates cause `"geom"` generation failure | Low | Medium | Validate lat/long ranges before generating SQL; skip records with `NULL` coordinates |
+| Bad coordinates cause `"geom"` generation failure | Low | Medium | Missing ones are inserted as `NULL`; a value outside the valid range rejects the request |
 | Mode selected incorrectly for uploaded file | Medium | High | Show record count and sample data in preview before download; require explicit confirmation |
 | Render DB PostGIS extension not enabled | Low | High | Verify once with `SELECT PostGIS_Version();`; document in TUTORIAL.md setup checklist |
 

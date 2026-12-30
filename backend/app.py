@@ -328,6 +328,7 @@ def generate_sql(records, mode, batch_size=500):
 DEFAULT_BATCH_SIZE = 500
 MAX_BATCH_SIZE = 5000
 MAX_SLUG_LENGTH = 50
+MAX_MODE_LENGTH = 100
 MAX_REQUEST_MB = 4
 # All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them; one year is about 1.3 MB.
 MAX_UPLOAD_MB = 16
@@ -490,6 +491,8 @@ if FLASK_AVAILABLE:
         # PostgreSQL text can't hold a NUL, so the script could never import.
         if "\0" in mode:
             return jsonify({"error": "Invalid mode: must not contain a null character"}), 400
+        if len(mode) > MAX_MODE_LENGTH:
+            return jsonify({"error": f"Invalid mode: must be {MAX_MODE_LENGTH} characters or fewer"}), 400
 
         if "file" not in request.files or request.files["file"].filename == "":
             return jsonify({"error": "Missing required field: file"}), 400

@@ -562,7 +562,7 @@ def test_upload_accepts_single_line_modes(value, mode):
         ("a\u2028b\u0085c", "a-b-c"),
         ("---", "other"),
         ('"', "other"),
-        ("a" * 5000, "a" * 50),
+        ("a" * 100, "a" * 50),
         ("a" * 49 + " b", "a" * 49),
     ],
 )
@@ -575,6 +575,13 @@ def test_upload_mode_becomes_a_safe_filename(mode, slug):
     sql = result.get_data(as_text=True)
     assert f"-- Mode: {mode}\n" in sql
     assert sql.count("'" + mode.replace("'", "''") + "')") == 2
+
+
+def test_upload_limits_the_mode_length():
+    assert _post_upload(mode="m" * 100).status_code == 200
+    result = _post_upload(mode="m" * 101)
+    assert result.status_code == 400
+    assert result.json == {"error": "Invalid mode: must be 100 characters or fewer"}
 
 
 @pytest.mark.parametrize("mode", ["", "   ", "\r\n"])
