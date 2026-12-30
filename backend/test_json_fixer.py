@@ -584,18 +584,30 @@ def test_upload_reports_missing_mode(mode):
     assert result.json["error"] == "Missing required field: mode"
 
 
+@pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
 @pytest.mark.parametrize("body", ["", "{", "not json", '{"malformed_json": }', b"\xff\xfe"])
-def test_fix_json_rejects_invalid_json(body):
-    result = app.test_client().post("/api/fix-json", data=body, content_type="application/json")
+def test_json_endpoints_reject_invalid_json(endpoint, body):
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "Request body must be valid JSON"
+    assert result.json == {"error": "Request body must be valid JSON"}
+    mock_get.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "endpoint, body",
+    [
+        ("/api/fetch-and-generate-sql", '{"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}'),
+        ("/api/fix-json", '{"malformed_json": "[1]"}'),
+    ],
+)
 @pytest.mark.parametrize("content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
-def test_fix_json_rejects_wrong_content_type(content_type):
-    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+def test_json_endpoints_reject_wrong_content_type(endpoint, body, content_type):
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type=content_type)
     assert result.status_code == 415
-    assert result.json["error"] == "Content-Type must be application/json"
+    assert result.json == {"error": "Content-Type must be application/json"}
+    mock_get.assert_not_called()
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8", "application/vnd.api+json"])
