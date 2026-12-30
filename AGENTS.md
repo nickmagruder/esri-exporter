@@ -201,7 +201,7 @@ Response 400: { "error": "Invalid mode: must be 100 characters or fewer" }
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
-Response 400: { "error": "Invalid <field> in record <number>" }   (a number its column can't hold)
+Response 400: { "error": "Invalid <field> in record <number>" }   (a value that isn't a valid number for its column)
 Response 413: { "error": "Request is too large" }   (over 16 MB)
 ```
 

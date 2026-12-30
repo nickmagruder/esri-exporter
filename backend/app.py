@@ -182,7 +182,7 @@ def _unwrap_json(text):
 
 
 class InvalidRecordError(ValueError):
-    """A record has a number its column can't hold. The message is safe to return to the caller."""
+    """A record has a value that isn't a valid number for its column. The message is safe to return to the caller."""
 
 
 def generate_sql(records, mode, batch_size=500):

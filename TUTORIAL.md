@@ -389,6 +389,10 @@ under-counts may indicate a failed or incomplete import batch.
 may have returned an invalid response or timed out. Try a narrower date range, or wait and retry.
 Use the DevTools fallback (see Stage 1) if the API is consistently unreachable.
 
+**`Invalid <field> in record <number>`:** That record has a latitude, longitude or number of
+involved persons that isn't valid. Retrying won't help, and neither will the upload fallback, which
+refuses the same record. Split the date range into shorter exports to leave the record out.
+
 **`WSDOT API request failed (HTTP 404)`:** WSDOT has moved the endpoint. This
 happened in 2026, when `CrashDataPortalService.svc/REST/` became
 `Api/CrashDataPortalService/`. Retrying won't help. To find the new URL, see

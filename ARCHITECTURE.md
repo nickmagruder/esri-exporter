@@ -309,7 +309,7 @@ Examples:
 - `""` (empty) → `NULL`
 - `'` (RegionName placeholder) → `NULL`
 
-Numeric values must be real numbers within the column's range; anything else rejects the request.
+Numeric values must be real numbers within the column's range. A missing or `null` value becomes `NULL`; anything else rejects the request.
 
 ### CrashDate Derivation
 

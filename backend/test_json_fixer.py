@@ -578,7 +578,9 @@ def test_upload_mode_becomes_a_safe_filename(mode, slug):
 
 
 def test_upload_limits_the_mode_length():
-    assert _post_upload(mode="m" * 100).status_code == 200
+    # Spaces around the mode are trimmed before it is measured.
+    for mode in ["m" * 100, " " + "m" * 100 + " "]:
+        assert _post_upload(mode=mode).status_code == 200
     result = _post_upload(mode="m" * 101)
     assert result.status_code == 400
     assert result.json == {"error": "Invalid mode: must be 100 characters or fewer"}
@@ -1006,13 +1008,15 @@ def test_upload_rejects_invalid_numbers(field, value):
     assert result.json == {"error": f"Invalid {field} in record 2"}
 
 
-def test_fetch_rejects_invalid_numbers():
+def test_fetch_rejects_invalid_numbers(caplog):
     body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
-    wsdot = Mock(text='[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "n/a"}]')
+    wsdot = Mock(text='[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "bad-value"}]')
     with patch("app.requests.get", return_value=wsdot):
         result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
     assert result.status_code == 502
     assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
+    assert "Invalid Latitude in record 2" in caplog.text
+    assert "bad-value" not in caplog.text
 
 
 @pytest.mark.parametrize(
