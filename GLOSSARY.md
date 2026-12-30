@@ -27,7 +27,8 @@ _Avoid_: crash, row
 
 **SQL file**:
 What a successful **export** gives: statements that add its **records** to
-CrashMap.
+CrashMap or update the rows already there; a Bicyclist record never replaces a
+Pedestrian one.
 _Avoid_: export, result
 
 **Result**:
