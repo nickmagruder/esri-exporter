@@ -276,8 +276,8 @@ WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown
 
 **Frontend** (in `frontend/`):
 
-- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`, and the hook
-  and library have their own tests beside them; `src/test/setup.ts` stubs the browser APIs
+- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`, and the form,
+  hook and library have their own tests beside them; `src/test/setup.ts` stubs the browser APIs
   jsdom lacks. Find elements by role or label, never by class, so the tests survive a restyle.
 - `npm run typecheck` (`tsc -b`): **`npm run build` does not type-check** (it's `vite build` only), so run this separately.
 - `npm run lint` (ESLint 10 flat config + React Compiler rules) and `npm run build`.
