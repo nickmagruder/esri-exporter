@@ -181,6 +181,10 @@ def _unwrap_json(text):
     return _load_json(text)
 
 
+class InvalidRecordError(ValueError):
+    """A record has a number its column can't hold. The message is safe to return to the caller."""
+
+
 def generate_sql(records, mode, batch_size=500):
     """
     Generates a SQL INSERT script for importing crash records into CrashMap's crashdata table.
@@ -192,6 +196,9 @@ def generate_sql(records, mode, batch_size=500):
 
     Returns:
         str: A SQL script with batched INSERT ... guarded ON CONFLICT DO UPDATE statements.
+
+    Raises:
+        InvalidRecordError: If a numeric field isn't a number within its column's range.
     """
 
     def sql_str(value):
@@ -200,10 +207,14 @@ def generate_sql(records, mode, batch_size=500):
             return "NULL"
         return "'" + str(value).replace("'", "''") + "'"
 
-    def sql_num(value):
-        """Return a numeric literal, or NULL for None."""
+    def sql_num(rec, number, field, low, high, kinds=(int, float)):
+        """Return a number as SQL, or NULL for None. Anything else is rejected."""
+        value = rec.get(field)
         if value is None:
             return "NULL"
+        # type(), not isinstance(): a bool is an int. NaN fails the range check.
+        if type(value) not in kinds or not low <= value <= high:
+            raise InvalidRecordError(f"Invalid {field} in record {number}")
         return str(value)
 
     def map_placeholder(value):
@@ -227,9 +238,10 @@ def generate_sql(records, mode, batch_size=500):
         except Exception:
             return "NULL"
 
-    def row_values(rec):
-        lat = sql_num(rec.get("Latitude"))
-        lng = sql_num(rec.get("Longitude"))
+    def row_values(number, rec):
+        involved_persons = sql_num(rec, number, "InvolvedPersons", 0, 32767, (int,))
+        lat = sql_num(rec, number, "Latitude", -90, 90)
+        lng = sql_num(rec, number, "Longitude", -180, 180)
         return (
             f"  ({sql_str(rec.get('ColliRptNum'))}, "
             f"{sql_str(rec.get('Jurisdiction'))}, "
@@ -242,7 +254,7 @@ def generate_sql(records, mode, batch_size=500):
             f"{sql_str(rec.get('FullTime'))}, "
             f"{sql_str(rec.get('MostSevereInjuryType'))}, "
             f"{map_age_group(rec.get('AgeGroup'))}, "
-            f"{sql_num(rec.get('InvolvedPersons'))}, "
+            f"{involved_persons}, "
             f"{lat}, "
             f"{lng}, "
             f"{sql_str(mode)})"
@@ -286,19 +298,19 @@ def generate_sql(records, mode, batch_size=500):
     batches = []
     batch = []
     batch_keys = set()
-    for rec in records:
+    for number, rec in enumerate(records, 1):
         key = rec.get("ColliRptNum")
         if batch and (len(batch) >= batch_size or key in batch_keys):
             batches.append(batch)
             batch = []
             batch_keys = set()
-        batch.append(rec)
+        batch.append((number, rec))
         batch_keys.add(key)
     if batch:
         batches.append(batch)
 
     for batch_index, batch in enumerate(batches):
-        values = ",\n".join(row_values(rec) for rec in batch)
+        values = ",\n".join(row_values(number, rec) for number, rec in batch)
         stmt = (
             f"INSERT INTO crashdata (\n{columns}\n) VALUES\n"
             f"{values}\n"
@@ -465,6 +477,7 @@ if FLASK_AVAILABLE:
         Returns 400: { "error": "Invalid <mode|batch_size>: ..." }
         Returns 400: { "error": "Failed to read file: expected UTF-8 text" }
         Returns 400: { "error": "Failed to parse JSON: <message>" }
+        Returns 400: { "error": "Invalid <field> in record <number>" }
         Returns 413: { "error": "Request is too large" } for a request over MAX_UPLOAD_MB
         """
         request.max_content_length = MAX_UPLOAD_MB * 1_000_000
@@ -508,7 +521,10 @@ if FLASK_AVAILABLE:
         if not all(isinstance(rec, dict) for rec in records):
             return jsonify({"error": "Failed to parse JSON: expected every record to be an object"}), 400
 
-        sql = generate_sql(records, mode, batch_size)
+        try:
+            sql = generate_sql(records, mode, batch_size)
+        except InvalidRecordError as e:
+            return jsonify({"error": str(e)}), 400
 
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -550,6 +566,7 @@ if FLASK_AVAILABLE:
         Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
         Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
+        Returns 502: { "error": "Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out." }
         Returns 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 
         Exception details and upstream bodies are logged server-side, never returned.
@@ -643,7 +660,11 @@ if FLASK_AVAILABLE:
                 return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
             return jsonify({"error": "WSDOT returned an invalid response. Please retry or narrow the date range."}), 502
 
-        sql = generate_sql(records, mode, batch_size)
+        try:
+            sql = generate_sql(records, mode, batch_size)
+        except InvalidRecordError as e:
+            app.logger.warning("WSDOT returned an invalid record (rpt=%s): %s", rpt_name, e)
+            return jsonify({"error": f"{e} from WSDOT. Narrow the date range to leave it out."}), 502
 
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
