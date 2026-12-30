@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ESRI Exporter</title>
-    <meta name="description" content="A React + TypeScript application using Tailwind CSS, DaisyUI, and Flask for cost estimation." />
+    <meta name="description" content="Fetch crash data from WSDOT and generate a SQL file for CrashMap import." />
+    <script>
+      (function () {
+        var m;
+        try {
+          m = localStorage.getItem('color-mode');
+        } catch (e) {}
+        var d = m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', d);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,16 +1,201 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono";
 
-/* Keep Tailwind 3's default sans stack. Tailwind 4.3 switched to an
-   -apple-system-first stack, which on Windows resolves to "Segoe UI" instead
-   of system-ui ("Segoe UI Variable") and shifts form-control heights by 2px. */
-@theme {
-  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-}
+@custom-variant dark (&:is(.dark *));
 
 /* Tailwind 4 Preflight zeroes the browser's padding inside date fields, which
    makes the date inputs 2px shorter than the Mode <select> in the same row.
    Restore the browser default. */
 ::-webkit-datetime-edit-fields-wrapper {
   padding: revert;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: 'IBM Plex Sans Variable', sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.15;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 1.15;
+  --transition-duration-fast: 120ms;
+  --transition-duration-slow: 180ms;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --color-seq-4: var(--seq-4);
+  --color-seq-3: var(--seq-3);
+  --color-seq-2: var(--seq-2);
+  --color-seq-1: var(--seq-1);
+  --color-level-3: var(--level-3);
+  --color-level-2: var(--level-2);
+  --color-level-1: var(--level-1);
+  --color-level-none: var(--level-none);
+  --color-destructive-foreground: var(--destructive-foreground);
+}
+
+:root {
+  --background: #f4f6f6;
+  --foreground: #101617;
+  --card: #ffffff;
+  --card-foreground: #101617;
+  --popover: #ffffff;
+  --popover-foreground: #101617;
+  --primary: #0a6b63;
+  --primary-foreground: #ffffff;
+  --secondary: #e9eeee;
+  --secondary-foreground: #101617;
+  --muted: #e9eeee;
+  --muted-foreground: #4d595c;
+  --accent: #e9eeee;
+  --accent-foreground: #101617;
+  --destructive: #b3261e;
+  --border: #d3dada;
+  --input: #6f7d7f;
+  --ring: #0a6b63;
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --radius: 3px;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --destructive-foreground: #ffffff;
+  --level-none: #6b7280;
+  --level-1: #f08a4b;
+  --level-2: #c4471c;
+  --level-3: #7a1308;
+  --seq-1: #6da7ec;
+  --seq-2: #3b82d6;
+  --seq-3: #1f5fae;
+  --seq-4: #0e3d7e;
+}
+
+.dark {
+  --background: #0f1314;
+  --foreground: #dfe6e6;
+  --card: #171d1e;
+  --card-foreground: #dfe6e6;
+  --popover: #171d1e;
+  --popover-foreground: #dfe6e6;
+  --primary: #4fd1c0;
+  --primary-foreground: #062421;
+  --secondary: #222a2b;
+  --secondary-foreground: #dfe6e6;
+  --muted: #222a2b;
+  --muted-foreground: #93a1a3;
+  --accent: #222a2b;
+  --accent-foreground: #dfe6e6;
+  --destructive: #ff8a80;
+  --border: #2a3335;
+  --input: #687678;
+  --ring: #4fd1c0;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  --destructive-foreground: #2b0a08;
+  --level-none: #9ca3af;
+  --level-1: #a8462a;
+  --level-2: #e2703f;
+  --level-3: #ffc2a1;
+  --seq-1: #2f6fc4;
+  --seq-2: #4f93e6;
+  --seq-3: #86b8f2;
+  --seq-4: #cce3fd;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  code, kbd, samp, pre {
+    @apply font-mono;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

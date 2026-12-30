@@ -42,4 +42,9 @@ export default defineConfig([
       '@typescript-eslint/await-thenable': 'error',
     },
   },
+  {
+    // Vendored derailleur components export their variants beside the component.
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

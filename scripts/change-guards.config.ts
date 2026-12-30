@@ -6,7 +6,9 @@ import type { GuardConfig } from './change-guards-rules.ts'
 
 export default {
   // Generated code, out of the rules and the size count.
-  generated: [/(^|\/)__generated__\//],
+  // frontend/src/components/ui holds derailleur files copied in by the shadcn
+  // CLI; they are never edited here.
+  generated: [/(^|\/)__generated__\//, /^frontend\/src\/components\/ui\//],
   // Folders whose files all count as tests, besides test file names.
   testDirs: ['__tests__'],
 } satisfies GuardConfig
