@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readRecordCount, sqlFileName } from './sql-export';
+import { formatBytes, readRecordCount, sqlFileName } from './sql-export';
 
 const file = (text: string) => new Response(text).blob();
 
@@ -22,4 +22,12 @@ test('readRecordCount gives null when the file cannot be read', async () => {
 test('sqlFileName', () => {
   expect(sqlFileName({ mode: 'Pedestrian', startDate: '2026-01-01', endDate: '2026-01-31' }))
     .toBe('crashmap_pedestrian_20260101_20260131.sql');
+});
+
+test.each([
+  [812, '812 B'],
+  [1_400, '1.4 KB'],
+  [2_350_000, '2.4 MB'],
+])('formatBytes(%i)', (bytes, text) => {
+  expect(formatBytes(bytes)).toBe(text);
 });

@@ -1,14 +1,12 @@
 import { ExportForm } from '@/components/export-form';
+import { ExportResults } from '@/components/export-results';
 import { FixJsonPanel } from '@/components/fix-json-panel';
 import { AppHeader } from '@/components/ui/app-header';
 import { ColorModeToggle } from '@/components/ui/color-mode-toggle';
-import { StatusMessage } from '@/components/ui/status-message';
 import { useSqlExport } from '@/hooks/use-sql-export';
 
 function App() {
   const { start, isPending, exports } = useSqlExport();
-  // The last result disappears while a new export runs.
-  const result = isPending ? undefined : exports[0];
 
   return (
     <>
@@ -31,12 +29,7 @@ function App() {
             <ExportForm onSubmit={start} isPending={isPending} />
             <FixJsonPanel />
           </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            {result?.ok === false && <StatusMessage tone="error">{result.message}</StatusMessage>}
-            {result?.ok && (
-              <StatusMessage tone="success">SQL file downloaded successfully.</StatusMessage>
-            )}
-          </div>
+          <ExportResults exports={exports} isPending={isPending} />
         </div>
       </main>
     </>

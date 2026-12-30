@@ -38,6 +38,12 @@ export async function requestSqlFile({ mode, startDate, endDate }: ExportRequest
   return response.blob();
 }
 
+export function formatBytes(bytes: number): string {
+  if (bytes < 1_000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
 export function downloadFile(file: Blob, fileName: string): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');

@@ -8,7 +8,7 @@ import {
   type ExportRequest,
 } from '@/lib/sql-export';
 
-type ExportOutcome = { id: number; finishedAt: Date; request: ExportRequest } & (
+export type ExportOutcome = { id: number; finishedAt: Date; request: ExportRequest } & (
   | { ok: true; fileName: string; bytes: number; records: number | null }
   | { ok: false; message: string }
 );

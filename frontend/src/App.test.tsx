@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from './App';
 
@@ -204,4 +205,111 @@ test('the fixed JSON has a label', async () => {
   await user.paste('{a:1}');
   await user.click(screen.getByRole('button', { name: 'Fix JSON' }));
   expect(await screen.findByRole('textbox', { name: 'Fixed JSON:' })).toHaveAttribute('readonly');
+});
+
+const SUCCESS = 'SQL file downloaded successfully.';
+const resultRegion = () => within(screen.getByRole('region', { name: 'Result' }));
+const logItems = () =>
+  within(screen.getByRole('region', { name: 'Log (this visit)' })).queryAllByRole('listitem');
+const failure = () => Response.json({ error: 'WSDOT failed' }, { status: 502 });
+
+async function exportAgain(user: User) {
+  await user.click(screen.getByRole('button', { name: SUBMIT }));
+}
+
+test('starts empty', () => {
+  renderApp();
+  expect(screen.getByRole('status')).toHaveTextContent('Nothing fetched yet.');
+  expect(screen.queryByRole('list')).not.toBeInTheDocument();
+});
+
+test('describes the file', async () => {
+  fetchMock.mockResolvedValue(new Response('-- Records: 1234\n'));
+  const user = renderApp();
+  await submitExport(user);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(SUCCESS));
+  const result = resultRegion();
+  expect(result.getByText('1,234 records')).toBeVisible();
+  expect(result.getByText('crashmap_bicyclist_20260101_20260131.sql')).toBeVisible();
+  expect(result.getByText('17 B')).toBeVisible();
+  expect(result.getByText('Bicyclist')).toBeVisible();
+  expect(result.getByText('2026-01-01 to 2026-01-31')).toBeVisible();
+});
+
+test('shows an empty date range', async () => {
+  fetchMock.mockResolvedValue(new Response('-- Records: 0\n'));
+  const user = renderApp();
+  await submitExport(user);
+  expect(await resultRegion().findByText('0 records')).toBeVisible();
+});
+
+test('leaves out an unknown count', async () => {
+  fetchMock.mockResolvedValue(new Response('-- CrashMap Data Import\n'));
+  const user = renderApp();
+  await submitExport(user);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(SUCCESS));
+  expect(linkClick).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/records?\b/)).not.toBeInTheDocument();
+});
+
+test('a failure after a success keeps only the log', async () => {
+  fetchMock.mockResolvedValueOnce(sqlResponse()).mockResolvedValueOnce(failure());
+  const user = renderApp();
+  await submitExport(user);
+  await screen.findByText(SUCCESS);
+  await exportAgain(user);
+  expect(await screen.findByRole('alert')).toHaveTextContent('WSDOT failed');
+  expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  const result = resultRegion();
+  expect(result.getByText('Bicyclist')).toBeVisible();
+  expect(result.getByText('2026-01-01 to 2026-01-31')).toBeVisible();
+  expect(result.queryByText(/\.sql$/)).not.toBeInTheDocument();
+  expect(result.queryByText(/\d B$/)).not.toBeInTheDocument();
+  expect(logItems()).toHaveLength(2);
+  expect(logItems()[0]).toHaveTextContent('WSDOT failed');
+  expect(logItems()[1]).toHaveTextContent('1 record');
+});
+
+test('keeps the result when the form changes', async () => {
+  fetchMock.mockResolvedValue(sqlResponse());
+  const user = renderApp();
+  await submitExport(user);
+  await screen.findByText(SUCCESS);
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Mode' }), 'Pedestrian');
+  expect(resultRegion().getByText('Bicyclist')).toBeVisible();
+});
+
+test('logs nothing for a date error', async () => {
+  fetchMock.mockResolvedValue(sqlResponse());
+  const user = renderApp();
+  await submitExport(user);
+  await screen.findByText(SUCCESS);
+  await submitExport(user, '2026-02-01', '2026-01-01');
+  expect(logItems()).toHaveLength(1);
+});
+
+async function expectNoViolations() {
+  // jsdom has no layout or canvas, so contrast is checked in a real browser.
+  const { violations } = await axe.run(document.body, {
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  expect(violations).toEqual([]);
+}
+
+test('has no axe violations when idle or debugging', async () => {
+  const user = renderApp();
+  await expectNoViolations();
+  await user.click(screen.getByRole('button', { name: /Debug: Fix Raw JSON/ }));
+  await expectNoViolations();
+});
+
+test('has no axe violations after a success or a failure', async () => {
+  fetchMock.mockResolvedValueOnce(sqlResponse()).mockResolvedValueOnce(failure());
+  const user = renderApp();
+  await submitExport(user);
+  await screen.findByText(SUCCESS);
+  await expectNoViolations();
+  await exportAgain(user);
+  await screen.findByRole('alert');
+  await expectNoViolations();
 });
