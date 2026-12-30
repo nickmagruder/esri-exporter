@@ -144,13 +144,15 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
-| `frontend/src/components/form.component.tsx` | Main UI component |
+| `frontend/src/App.tsx` | Page layout: header, form column, result column |
+| `frontend/src/components/export-form.tsx`, `export-results.tsx`, `fix-json-panel.tsx` | The export form, the result and log panel, and **Debug: Fix Raw JSON** |
+| `frontend/src/components/ui/`, `frontend/src/lib/color-mode.ts` | Copied from [derailleur](https://github.com/nickmagruder/derailleur) (v0.1.1). **Never edit them here**: fix derailleur, tag it and re-add (`npx shadcn@4 add nickmagruder/derailleur/<item>#<tag> -y`, `-y -o` to replace a changed item) |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
 | `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; `@/` imports (`paths` in `tsconfig.app.json`); Vitest settings |
 | `backend/.python-version` | Pins Render's Python (3.14.3); Render reads it even without a Blueprint |
-| `frontend/src/styles/global.css` | Tailwind 4 entry (`@import "tailwindcss"`) + `@theme` overrides |
+| `frontend/src/styles/global.css` | Tailwind 4 entry and the derailleur theme: color tokens for both modes, radius and the sans font |
 | `render.yaml` | Reference deployment config; **not applied** by the live services |
 | `GLOSSARY.md` | What the app's terms mean (export, record, result…); use them in names and docs |
 | `ARCHITECTURE.md` | Technical reference: field mapping, SQL strategy, WSDOT endpoint history, deployment |
@@ -364,7 +366,7 @@ Done in v1.0.1–v1.0.7 (PRs #39, #42–#46, issue #38). See `DEPENDENCY_UPGRADE
 - [x] React 19 (no code changes; JS bundle 180 → 261 kB)
 - [x] Tailwind 4 via `@tailwindcss/vite`. Two overrides in `global.css` keep the UI identical:
   Tailwind 3's `--font-sans` stack, and `padding: revert` on `::-webkit-datetime-edit-fields-wrapper`.
-  The app uses **no Tailwind utility classes**; only Preflight.
+  Both overrides are gone since the derailleur restyle (v1.1.0), which styles with utility classes.
 - [x] TypeScript 6.0 (pinned `~6.0`; typescript-eslint peer range is `<6.1.0`)
 - [x] Vite 7 → 8 (Rolldown/Oxc; build ~0.1–0.4 s), plugin-react 6
 - Deferred: **TypeScript 7** (typescript-eslint can't run on it yet; TS 7.0 has no programmatic API)
@@ -374,14 +376,14 @@ Done in v1.0.1–v1.0.7 (PRs #39, #42–#46, issue #38). See `DEPENDENCY_UPGRADE
 ### Phase 9 — Iteration & Bugs (Ongoing)
 
 - [ ] Add fallback "Paste / Upload" tab for manual input
-- [ ] Show SQL preview (first 50 lines) + record count before download
+- [ ] Show SQL preview (first 50 lines) before download (the record count now shows in the result
+  panel after download)
 - [ ] Add a root `/` route to the Flask backend. `https://esri-exporter.onrender.com/` currently
   returns 404, because only `/api/...` routes exist, and both the Render dashboard link and Render's
   deploy probe (`HEAD /`) hit it. Either redirect to `https://esri-exporter-web.onrender.com` or
   return a small status JSON. This is about 5 lines and must not touch `/api` routes or SQL
   generation. Ship it as the next PATCH.
-- [ ] Fix stale `frontend/index.html` metadata: `<meta name="description">` still says
-  "Tailwind CSS, DaisyUI, and Flask for cost estimation"
+- [x] Fix stale `frontend/index.html` metadata (`<meta name="description">`)
 - [ ] Re-run the 2025 import (both modes). As of 2026-11-16, WSDOT returns 2,205 pedestrian
   crashes for 2025, vs 2,037 in the Feb 2026 backfill (late reports). The guarded upsert
   adds the new crashes and refreshes the existing same-mode rows.
