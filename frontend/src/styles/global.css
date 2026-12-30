@@ -6,13 +6,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Tailwind 4 Preflight zeroes the browser's padding inside date fields, which
-   makes the date inputs 2px shorter than the Mode <select> in the same row.
-   Restore the browser default. */
-::-webkit-datetime-edit-fields-wrapper {
-  padding: revert;
-}
-
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'IBM Plex Sans Variable', sans-serif;

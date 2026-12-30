@@ -168,3 +168,40 @@ test('sends one request when submitted twice at once', async () => {
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+test('a second Enter during an export sends nothing and keeps focus', async () => {
+  fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+  const user = renderApp();
+  const button = screen.getByRole('button', { name: SUBMIT });
+  button.focus();
+  await user.keyboard('{Enter}{Enter}');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(button).toHaveFocus();
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('the date error belongs to End Date', async () => {
+  const user = renderApp();
+  await submitExport(user, '2026-02-01', '2026-01-01');
+  const endDate = screen.getByLabelText('End Date');
+  expect(endDate).toHaveAccessibleDescription('Start date must be before end date.');
+  expect(endDate).toBeInvalid();
+});
+
+test('the debug button says whether it is open', async () => {
+  const user = renderApp();
+  const toggle = screen.getByRole('button', { name: /Debug: Fix Raw JSON/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the fixed JSON has a label', async () => {
+  fetchMock.mockResolvedValue(Response.json({ fixed_json: '{}' }));
+  const user = renderApp();
+  await user.click(screen.getByRole('button', { name: /Debug: Fix Raw JSON/ }));
+  await user.click(screen.getByRole('textbox', { name: 'Paste malformed JSON:' }));
+  await user.paste('{a:1}');
+  await user.click(screen.getByRole('button', { name: 'Fix JSON' }));
+  expect(await screen.findByRole('textbox', { name: 'Fixed JSON:' })).toHaveAttribute('readonly');
+});
