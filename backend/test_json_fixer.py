@@ -672,6 +672,25 @@ def test_upload_still_reports_unusable_json(content, message):
     assert result.json["error"] == f"Failed to parse JSON: {message}"
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"[1]",
+        b"[null]",
+        b'["a"]',
+        b"[[]]",
+        b'[{"ColliRptNum": "1"}, 2]',
+        b'[null, {"ColliRptNum": "1"}]',
+        json.dumps('[{"ColliRptNum": "1"}, null]').encode(),
+    ],
+    ids=["number", "null", "string", "list", "good then bad", "bad then good", "double-encoded mix"],
+)
+def test_upload_rejects_records_that_are_not_objects(content):
+    result = _post_upload(content=content)
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to parse JSON: expected every record to be an object"
+
+
 @pytest.mark.parametrize("field", ["start_date", "end_date"])
 @pytest.mark.parametrize(
     "value",

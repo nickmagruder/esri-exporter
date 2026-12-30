@@ -387,6 +387,8 @@ if FLASK_AVAILABLE:
 
         if not isinstance(records, list):
             return jsonify({"error": "Failed to parse JSON: expected a list of records"}), 400
+        if not all(isinstance(rec, dict) for rec in records):
+            return jsonify({"error": "Failed to parse JSON: expected every record to be an object"}), 400
 
         sql = generate_sql(records, mode, batch_size)
 
