@@ -145,7 +145,8 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
 | `frontend/src/components/form.component.tsx` | Main UI component |
-| `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000` |
+| `frontend/src/App.test.tsx`, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; Vitest settings |
 | `backend/.python-version` | Pins Render's Python (3.14.3); Render reads it even without a Blueprint |
 | `frontend/src/styles/global.css` | Tailwind 4 entry (`@import "tailwindcss"`) + `@theme` overrides |
 | `render.yaml` | Reference deployment config; **not applied** by the live services |
@@ -239,8 +240,8 @@ select Mode = `Bicyclist`, verify SQL output matches the field mapping table abo
 
 ## Testing & Verification
 
-CI (`.github/workflows/ci.yml`, job `check`) runs the frontend lint (zero warnings), knip, typecheck
-and build, `ruff check` and `pytest test_json_fixer.py` with a coverage report, the repo tooling tests
+CI (`.github/workflows/ci.yml`, job `check`) runs the frontend lint (zero warnings), knip, typecheck,
+tests and build, `ruff check` and `pytest test_json_fixer.py` with a coverage report, the repo tooling tests
 (`npm test` at the root) and the change guards (`npm run guards`: no `.only`/`.skip`, pytest skips,
 suppression comments or net-removed assertions without a `Test-guard: <reason>` commit line). The
 WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown files
@@ -263,6 +264,9 @@ WSDOT end-to-end tests stay manual. A second job, `markdown`, lints the Markdown
 
 **Frontend** (in `frontend/`):
 
+- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`; `src/test/setup.ts`
+  stubs the browser APIs jsdom lacks. Find elements by role or label, never by class, so the tests
+  survive a restyle.
 - `npm run typecheck` (`tsc -b`): **`npm run build` does not type-check** (it's `vite build` only), so run this separately.
 - `npm run lint` (ESLint 10 flat config + React Compiler rules) and `npm run build`.
 - **Visual regression check used for upgrades:** in the browser, snapshot `getComputedStyle` of

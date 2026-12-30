@@ -4,7 +4,7 @@ Closes #
 
 ## How tested
 
-- [ ] Frontend: `npm run lint`, `npm run knip`, `npm run typecheck`, `npm run build` (in `frontend/`)
+- [ ] Frontend: `npm run lint`, `npm run knip`, `npm run typecheck`, `npm test`, `npm run build` (in `frontend/`)
 - [ ] Backend: `ruff check .` and `pytest test_json_fixer.py` (in `backend/`)
 - [ ] Repo: `npm test` and `npm run guards` (at the root)
 - [ ] Tests changed? Why:

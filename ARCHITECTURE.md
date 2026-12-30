@@ -431,6 +431,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
 | `frontend/src/components/form.component.tsx` | Main UI component |
+| `frontend/src/App.test.tsx`, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `backend/.python-version` | Pins the backend's Python version on Render |
 | `render.yaml` | Reference Render config (not applied by the live services; see below) |
 

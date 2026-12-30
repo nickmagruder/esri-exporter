@@ -16,7 +16,7 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
   updates the docs it affects (README changelog and version, `ARCHITECTURE.md`,
   `TUTORIAL.md`, `AGENTS.md`).
 - **CI must pass** (`check`: frontend lint with zero warnings, knip,
-  typecheck and build; backend ruff and unit tests with a coverage report;
+  typecheck, tests and build; backend ruff and unit tests with a coverage report;
   the repo tooling tests and change guards), as must `markdown`
   (`npm run lint:md` at the root). CodeQL and dependency review
   scan every PR. Every PR gets an AI review from a reviewer other than its
@@ -63,6 +63,8 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
 
 ### Tests
 
+- `frontend/src/App.test.tsx` (Vitest, `npm test` in `frontend/`) covers the form;
+  add tests when its behaviour changes.
 - `backend/test_json_fixer.py` (pytest) covers parsing and SQL generation;
   add tests with every change there.
 - `backend/test_e2e.py` calls the live WSDOT API; run it by hand for changes

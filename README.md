@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.0.24
+**Version:** 1.0.25
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -132,6 +132,15 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-29 — Add frontend tests
+
+- New `npm test` in `frontend/` (Vitest, Testing Library and jsdom), run by the CI `check` job. Ten
+  tests cover the form through its labels and roles: the request sent, the download's file name, the
+  success, error and progress messages, date validation, and Debug: Fix Raw JSON (#118).
+- Dev dependency updates merged since 1.0.24: `lint-staged` 17.7.1 (#114); `globals` 17.15.1 and
+  `vite` 8.4.6 (#115); `@vitejs/plugin-react` 6.4.0, `knip` 6.58.0 and `typescript-eslint` 8.77.0
+  (#116). Bumped version to 1.0.25.
 
 ### 2026-12-25 — Re-sync the change guards
 
