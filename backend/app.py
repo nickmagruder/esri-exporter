@@ -141,6 +141,31 @@ def _load_json(text):
     return json.loads(text)
 
 
+def read_request_json():
+    """
+    Return the JSON body of the current request, checking the same limits as parse_malformed_json().
+
+    Raises:
+        JsonLimitError: If the body is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS
+        RequestEntityTooLarge, BadRequest, UnsupportedMediaType: As Flask's request.get_json() does
+    """
+    if request.is_json:
+        body = request.get_data()
+        # A chunked body has no length to check up front, and Werkzeug cuts it off at the limit without an error.
+        if request.content_length is None and len(body) >= request.max_content_length:
+            raise RequestEntityTooLarge()
+        # One more than the limit, for the request's own object around malformed_json.
+        if body.count(b"[") + body.count(b"{") > MAX_JSON_CONTAINERS + 1:
+            raise JsonLimitError(_JSON_LIMIT_ERROR)
+    try:
+        data = request.get_json()
+    except RecursionError as e:
+        raise JsonLimitError(_JSON_LIMIT_ERROR) from e
+    if _is_too_deep(data):
+        raise JsonLimitError(_JSON_LIMIT_ERROR)
+    return data
+
+
 def _unwrap_json(text):
     """Parse text, removing layers of quote wrapping in the same order as fix_malformed_json()."""
     original = text
@@ -379,7 +404,7 @@ if FLASK_AVAILABLE:
              -d '{"malformed_json": "\"[{\\\"name\\\": \\\"John\\\"}]\""}'
         """
         try:
-            request_data = request.get_json()
+            request_data = read_request_json()
             if not isinstance(request_data, dict):
                 return jsonify({"error": _JSON_OBJECT_ERROR}), 400
 
@@ -410,10 +435,8 @@ if FLASK_AVAILABLE:
             return jsonify({"error": "Request body must be valid JSON"}), 400
         except UnsupportedMediaType:
             return jsonify({"error": "Content-Type must be application/json"}), 415
-        except RecursionError:
-            return jsonify({"error": "Request body is nested too deeply"}), 400
         except JsonLimitError:
-            return jsonify({"error": f"'malformed_json' could not be processed: {_JSON_LIMIT_ERROR}"}), 400
+            return jsonify({"error": f"JSON is {_JSON_LIMIT_ERROR}"}), 400
         except ValueError as e:
             # Both functions wrap every other exception; only parse errors have text meant for the caller
             if isinstance(e.__cause__, json.JSONDecodeError):
@@ -518,6 +541,8 @@ if FLASK_AVAILABLE:
         Returns 400: { "error": "Unrecognized mode: ..." }
         Returns 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: ..." }
         Returns 400: { "error": "start_date must not be after end_date" }
+        Returns 400: { "error": "JSON is over the limit of ..." }
+        Returns 413: { "error": "Request is too large" } for a body over MAX_REQUEST_MB
         Returns 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
         Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
@@ -525,7 +550,10 @@ if FLASK_AVAILABLE:
 
         Exception details and upstream bodies are logged server-side, never returned.
         """
-        data = request.get_json()
+        try:
+            data = read_request_json()
+        except JsonLimitError:
+            return jsonify({"error": f"JSON is {_JSON_LIMIT_ERROR}"}), 400
         if not isinstance(data, dict):
             return jsonify({"error": _JSON_OBJECT_ERROR}), 400
 

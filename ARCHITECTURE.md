@@ -493,7 +493,7 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string, over a JSON limit (below) or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+**Response 400:** the body is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or `malformed_json` is missing, not a string, over a JSON limit or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
 
 **Response 413:** `{ "error": "Request is too large" }`, for a request over 4 MB. This applies to every endpoint except `generate-sql`.
 
@@ -521,7 +521,7 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
 
@@ -545,7 +545,7 @@ For cases where direct API fetch is unavailable.
 
 **Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
 
-**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. WSDOT's records use 2 levels and one object each. Past a limit, `generate-sql` and `fix-json` return 400, and `fetch-and-generate-sql` returns 502.
+**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
 
 ---
 

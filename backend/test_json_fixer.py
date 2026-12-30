@@ -608,7 +608,7 @@ def test_fix_json_accepts_json_content_types(content_type):
 def test_fix_json_rejects_deeply_nested_json():
     result = app.test_client().post("/api/fix-json", data="[" * 200_000, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "Request body is nested too deeply"
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
 
 
 def test_fix_json_unexpected_errors_do_not_leak_details():
@@ -679,7 +679,7 @@ def test_fix_json_rejects_malformed_json_nested_too_deeply(text):
     with patch("app.fix_malformed_json") as spy:
         result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
     assert result.status_code == 400
-    assert result.json["error"] == "'malformed_json' could not be processed: over the limit of 10 levels or 100000 lists and objects"
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
     spy.assert_not_called()
 
 
@@ -698,12 +698,54 @@ def test_too_many_lists_and_objects_are_rejected(text):
     assert result.json["error"] == f"Failed to parse JSON: {message}"
     result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
     assert result.status_code == 400
-    assert result.json["error"] == f"'malformed_json' could not be processed: {message}"
+    assert result.json["error"] == f"JSON is {message}"
 
 
 def test_lists_and_objects_at_the_limit_are_accepted():
     text = "[" + "{}," * (MAX_JSON_CONTAINERS - 2) + "{}]"
     assert len(parse_malformed_json(text)) == MAX_JSON_CONTAINERS - 1
+    assert app.test_client().post("/api/fix-json", json={"malformed_json": text}).status_code == 200
+
+
+VALID_BODIES = {
+    "/api/fix-json": {"malformed_json": "[1]"},
+    "/api/fetch-and-generate-sql": {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
+}
+
+
+@pytest.mark.parametrize("endpoint", VALID_BODIES)
+@pytest.mark.parametrize(
+    "extra",
+    ["[" + "[]," * MAX_JSON_CONTAINERS + "[]]", "[" * 10 + "]" * 10, "[" * 90_000 + "]" * 90_000],
+    ids=["too many", "one level over", "90,000 levels"],
+)
+def test_limits_apply_to_the_whole_request_body(endpoint, extra):
+    body = json.dumps(VALID_BODIES[endpoint])[:-1] + ', "extra": ' + extra + "}"
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint", VALID_BODIES)
+def test_chunked_request_bodies_are_limited(endpoint):
+    def post(size):
+        # As a chunked request reaches the app: no Content-Length, and the server ends the stream.
+        return app.test_client().post(
+            endpoint,
+            input_stream=io.BytesIO(json.dumps(VALID_BODIES[endpoint]).encode().ljust(size)),
+            content_type="application/json",
+            environ_overrides={"wsgi.input_terminated": True},
+        )
+
+    with patch("app.requests.get", return_value=Mock(text="[]")) as mock_get:
+        assert post(3_999_999).status_code == 200
+        mock_get.reset_mock()
+        result = post(4_000_001)
+    assert result.status_code == 413
+    assert result.json["error"] == "Request is too large"
+    mock_get.assert_not_called()
 
 
 def test_nesting_at_the_limit_is_accepted():
