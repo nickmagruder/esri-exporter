@@ -207,6 +207,19 @@ test('the fixed JSON has a label', async () => {
   expect(await screen.findByRole('textbox', { name: 'Fixed JSON:' })).toHaveAttribute('readonly');
 });
 
+test('announces a successful JSON fix', async () => {
+  fetchMock.mockResolvedValue(Response.json({ fixed_json: '{"a":1}' }));
+  const user = renderApp();
+  await user.click(screen.getByRole('button', { name: /Debug: Fix Raw JSON/ }));
+  // The live region has to be there before its text changes.
+  const before = screen.getAllByRole('status');
+  await user.click(screen.getByRole('textbox', { name: 'Paste malformed JSON:' }));
+  await user.paste('{a:1}');
+  await user.click(screen.getByRole('button', { name: 'Fix JSON' }));
+  const message = await screen.findByText('JSON fixed.');
+  expect(before).toContain(message);
+});
+
 const SUCCESS = 'SQL file downloaded successfully.';
 const resultRegion = () => within(screen.getByRole('region', { name: 'Result' }));
 const logItems = () =>

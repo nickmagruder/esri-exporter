@@ -382,14 +382,18 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 │                  React Frontend (Vite)                   │
 │                                                          │
 │  ┌──────────────────────────────────────────────────┐   │
-│  │               form.component.tsx                  │   │
-│  │                                                   │   │
-│  │  [Mode ▼]  [Start Date]  [End Date]                 │   │
-│  │                                                   │   │
-│  │  [Fetch from WSDOT & Download SQL]                │   │
-│  │                                                   │   │
-│  │  [Debug: Fix Raw JSON ▼]  (collapsible)           │   │
-│  └─────────────────────────┬─────────────────────────┘   │
+│  │  App.tsx                                         │   │
+│  │                                                  │   │
+│  │  components/export-form.tsx                      │   │
+│  │    [Mode ▼]  [Start Date]  [End Date]            │   │
+│  │    [Fetch from WSDOT & Download SQL]             │   │
+│  │                                                  │   │
+│  │  components/export-results.tsx                   │   │
+│  │    Result  ·  Log (this visit)                   │   │
+│  │                                                  │   │
+│  │  components/fix-json-panel.tsx                   │   │
+│  │    [Debug: Fix Raw JSON ▼]  (collapsible)        │   │
+│  └─────────────────────────┬────────────────────────┘   │
 └────────────────────────────┼────────────────────────────┘
                              │ POST /api/fetch-and-generate-sql
                              │ application/json
@@ -430,7 +434,11 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
-| `frontend/src/components/form.component.tsx` | Main UI component |
+| `frontend/src/App.tsx` | Page layout: header, skip link and the three panels |
+| `frontend/src/components/export-form.tsx` | Export form: mode, dates and date check |
+| `frontend/src/components/export-results.tsx` | Result of the latest export and the log of this visit |
+| `frontend/src/components/fix-json-panel.tsx` | Debug panel for fixing raw JSON |
+| `frontend/src/components/ui/` | Components added from derailleur; don't edit here |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
 | `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
@@ -622,7 +630,7 @@ phases 1–3 must complete before 4–6.
 | --- | --- | --- |
 | `@tanstack/react-query` v5 | Server state, mutation lifecycle | `useMutation` for each POST; `useSqlExport` wraps the export's and keeps its outcomes |
 | `Blob` + `URL.createObjectURL` | SQL file download | `downloadFile` in `lib/sql-export.ts`, called by `useSqlExport` before it reads the record count |
-| React `useState` | UI-only state (mode, dates, debug toggle) | Existing pattern in `form.component.tsx` |
+| React `useState` | UI-only state (mode, dates, debug toggle) | Used in `export-form.tsx` and `fix-json-panel.tsx` |
 
 ### Operator Tools (external)
 

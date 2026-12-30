@@ -43,7 +43,7 @@ export function ExportForm({
           ))}
         </NativeSelect>
       </Field>
-      <div className="grid grid-cols-2 items-start gap-3">
+      <div className="grid grid-cols-1 items-start gap-3 min-[360px]:grid-cols-2">
         <Field label="Start Date">
           <Input
             id="startDate"

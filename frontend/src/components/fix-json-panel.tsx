@@ -58,6 +58,9 @@ export function FixJsonPanel() {
           <Button type="submit" variant="ghost" aria-disabled={fix.isPending}>
             {fix.isPending ? 'Fixing JSON…' : 'Fix JSON'}
           </Button>
+          <p role="status" className="sr-only">
+            {fix.isSuccess ? 'JSON fixed.' : ''}
+          </p>
           {fix.isError && <StatusMessage tone="error">{fix.error.message}</StatusMessage>}
           {fix.data && (
             <>
