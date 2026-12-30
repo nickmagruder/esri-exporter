@@ -676,6 +676,14 @@ def test_upload_hides_unexpected_parsing_errors():
     assert result.json["error"] == "Failed to parse JSON: the file could not be processed"
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_upload_accepts_utf8_with_or_without_bom(encoding):
+    content = '[{"ColliRptNum": "123", "CityName": "Montréal"}]'.encode(encoding)
+    result = _post_upload(content=content)
+    assert result.status_code == 200
+    assert "'Montréal'" in result.get_data(as_text=True)
+
+
 def _nested(levels):
     """JSON text with this many levels: a list holding one record whose value is nested lists."""
     return '[{"CityName": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"

@@ -142,6 +142,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - `mode` in `POST /api/generate-sql` can be 100 characters at most
 - The SQL for valid data is unchanged. Bumped version to 1.1.9.
 
+### 2026-12-30 — Accept UTF-8 uploads with a byte order mark
+
+- `POST /api/generate-sql` accepts UTF-8 files with or without a leading byte order mark (BOM).
+  Bumped version to 1.1.8 (#111).
+
 ### 2026-12-30 — Smoke test after each deploy
 
 - New `smoke` workflow: after a push to `main` it waits for Render to serve the new build, then checks
