@@ -73,8 +73,9 @@ Response size: ~1.1 MB per year of statewide data per mode. The initial backfill
 
 The WSDOT API response is a single-line JSON string containing the record array. The current
 endpoint encodes it once. The legacy endpoint and the saved samples encode it twice, with excessive
-quote escaping. The existing `fix_malformed_json()` function in `backend/app.py`
-handles all unwrapping and is not modified during the pipeline refactor.
+quote escaping. Both SQL endpoints unwrap it with `parse_malformed_json()` in `backend/app.py`,
+which returns the records and refuses JSON over 10 levels deep or 100,000 lists and objects. The older
+`fix_malformed_json()` reads the same input but returns indented text; only `/api/fix-json` uses it.
 
 ### SQL Output Strategy
 
@@ -138,9 +139,9 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 
 | File | Purpose |
 | --- | --- |
-| `backend/app.py` | Flask app — `fix_malformed_json()` + API endpoints |
+| `backend/app.py` | Flask app — `parse_malformed_json()`, `fix_malformed_json()`, `generate_sql()` + API endpoints |
 | `backend/requirements.txt` | Python deps (Flask, Flask-Cors, Gunicorn, requests) |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
+| `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
@@ -149,7 +150,8 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `frontend/src/components/ui/`, `frontend/src/lib/color-mode.ts` | Copied from [derailleur](https://github.com/nickmagruder/derailleur) (v0.1.1). **Never edit them here**: fix derailleur, tag it and re-add (`npx shadcn@4 add nickmagruder/derailleur/<item>#<tag> -y`, `-y -o` to replace a changed item) |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
-| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/src/lib/local-date.ts` | Today's local date, and the page-return events that refresh it |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the form, hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `frontend/vite.config.ts` | Dev proxy: `/api` → `localhost:5000`; `@/` imports (`paths` in `tsconfig.app.json`); Vitest settings |
 | `backend/.python-version` | Pins Render's Python (3.14.3); Render reads it even without a Blueprint |
 | `frontend/src/styles/global.css` | Tailwind 4 entry and the derailleur theme: color tokens for both modes, radius and the sans font |
@@ -181,8 +183,8 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 ```
 
 Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatted" }`.
-Invalid or too deeply nested JSON, an empty body and valid JSON that isn't an object return 400; a
-`Content-Type` that isn't JSON returns 415.
+Invalid JSON, JSON over 10 levels deep or 100,000 lists and objects, an empty body and valid JSON that isn't an object
+return 400; a request over 4 MB returns 413; a `Content-Type` that isn't JSON returns 415.
 
 ### `POST /api/generate-sql` (implemented)
 
@@ -198,6 +200,7 @@ Response 400: { "error": "Invalid mode: must not contain a newline" }   (or "a n
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
+Response 413: { "error": "Request is too large" }   (over 16 MB)
 ```
 
 ### `POST /api/fetch-and-generate-sql` (implemented)
@@ -211,10 +214,14 @@ Request:  application/json
 
 Response 200: Content-Disposition: attachment — .sql file download
 Response 400: { "error": "Missing required field: mode" }
+Response 400: { "error": "Request body must be valid JSON" }   (also for an empty body)
 Response 400: { "error": "Request body must be a JSON object" }
 Response 400: { "error": "Unrecognized mode: <mode>" }
 Response 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: <what was expected>" }
 Response 400: { "error": "start_date must not be after end_date" }
+Response 400: { "error": "JSON is over the limit of 10 levels or 100000 lists and objects" }
+Response 413: { "error": "Request is too large" }   (over 4 MB)
+Response 415: { "error": "Content-Type must be application/json" }
 Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }   (no suffix without a response)
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
@@ -274,8 +281,8 @@ It tests the live site; set `SMOKE_URL` for another one. `smoke.yml` runs it aft
 
 **Frontend** (in `frontend/`):
 
-- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`, and the hook
-  and library have their own tests beside them; `src/test/setup.ts` stubs the browser APIs
+- `npm test` (Vitest, jsdom): `src/App.test.tsx` renders the app with a mocked `fetch`, and the form,
+  hook and library have their own tests beside them; `src/test/setup.ts` stubs the browser APIs
   jsdom lacks. Find elements by role or label, never by class, so the tests survive a restyle.
 - `npm run typecheck` (`tsc -b`): **`npm run build` does not type-check** (it's `vite build` only), so run this separately.
 - `npm run lint` (ESLint 10 flat config + React Compiler rules) and `npm run build`.

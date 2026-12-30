@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.1
+**Version:** 1.1.7
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -140,7 +140,41 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
   that the page loads and the API answers a known request that doesn't need WSDOT. It also runs daily
   and by hand
 - Run it from a checkout with `npm run smoke` at the repo root
-- No app change. Bumped version to 1.1.1 (#56).
+- No app change. Bumped version to 1.1.7 (#56).
+
+### 2026-12-30 — Default End Date to the local date
+
+- End Date defaults to today in your time zone, not the UTC date, and moves to the new day when you
+  come back to a tab left open past midnight, or submit it; a date you changed stays
+- No backend change. Bumped version to 1.1.6 (#121).
+
+### 2026-12-30 — End-to-end tests use the endpoints' parser
+
+- `backend/test_e2e.py` parses WSDOT's response with `parse_malformed_json()`, as both SQL endpoints do,
+  so a live run also covers the JSON limits (#136). No app change. Bumped version to 1.1.5.
+
+### 2026-12-30 — JSON errors for invalid fetch requests
+
+- `POST /api/fetch-and-generate-sql` returns a JSON 400 for an empty or invalid JSON body, and a JSON
+  415 for a `Content-Type` that isn't JSON, instead of an HTML error page (#130). Bumped version to 1.1.4.
+
+### 2026-12-30 — Limit request size and JSON nesting
+
+- JSON over 10 levels deep, or with more than 100,000 lists and objects, returns 400 when it is in
+  a request, and 502 when it comes from WSDOT (#112)
+- Requests over 4 MB return 413 (16 MB for `POST /api/generate-sql`)
+- Both SQL endpoints parse the records directly instead of building indented JSON first; the SQL is
+  unchanged. Bumped version to 1.1.3.
+
+### 2026-12-30 — Reject records that aren't objects
+
+- When the uploaded list holds anything other than objects, such as `[1]` or `[null]`,
+  `POST /api/generate-sql` returns a JSON 400 instead of an HTML 500 page (#113). Bumped version to 1.1.2.
+
+### 2026-12-30 — Re-sync the change guards test
+
+- Re-synced the change guards test from clankers, which drops a type cast (nickmagruder/clankers#294).
+  No app change. Bumped version to 1.1.1.
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 
