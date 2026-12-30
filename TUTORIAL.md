@@ -176,7 +176,7 @@ can manually copy the response from the browser and send it to the API as a file
      -o crashmap_pedestrian.sql http://localhost:5000/api/generate-sql
    ```
 
-   If `curl` reports an error, `crashmap_pedestrian.sql` holds the error message, not SQL: don't import it.
+   If `curl` reports an error, don't import `crashmap_pedestrian.sql`: it isn't the new SQL.
 
 The raw response is a single line of escaped JSON (a JSON string containing the array) — this is expected.
 

@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.1
+**Version:** 1.1.0
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -146,7 +146,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
   response, adding a mode, batching, the sample SQL, what the materialized views affect, and test counts
 - `ARCHITECTURE.md` §8 (the original build plan) is now a short history, and §11 lists the mitigations
   that exist
-- Replaced the Vite template text in `frontend/README.md`. No code change. Bumped version to 1.1.1 (#36).
+- Replaced the Vite template text in `frontend/README.md`. No code change (#36).
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 
