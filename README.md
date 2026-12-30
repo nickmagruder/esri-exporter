@@ -145,7 +145,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ### 2026-12-30 — Reject records that aren't objects
 
 - When the uploaded list holds anything other than objects, such as `[1]` or `[null]`,
-  `POST /api/generate-sql` returns a JSON 400 instead of an HTML 500 page (#113). Bumped version to 1.1.1.
+  `POST /api/generate-sql` returns a JSON 400 instead of an HTML 500 page (#113). Bumped version to 1.1.2.
+
+### 2026-12-30 — Re-sync the change guards test
+
+- Re-synced the change guards test from clankers, which drops a type cast (nickmagruder/clankers#294).
+  No app change. Bumped version to 1.1.1.
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 
