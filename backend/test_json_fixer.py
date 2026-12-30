@@ -716,8 +716,13 @@ VALID_BODIES = {
 @pytest.mark.parametrize("endpoint", VALID_BODIES)
 @pytest.mark.parametrize(
     "extra",
-    ["[" + "[]," * MAX_JSON_CONTAINERS + "[]]", "[" * 10 + "]" * 10, "[" * 90_000 + "]" * 90_000],
-    ids=["too many", "one level over", "90,000 levels"],
+    [
+        "[" + "[]," * (MAX_JSON_CONTAINERS - 1) + "[]]",
+        "[" + "{}," * (MAX_JSON_CONTAINERS - 1) + "{}]",
+        "[" * 10 + "]" * 10,
+        "[" * 90_000 + "]" * 90_000,
+    ],
+    ids=["one list over", "one object over", "one level over", "90,000 levels"],
 )
 def test_limits_apply_to_the_whole_request_body(endpoint, extra):
     body = json.dumps(VALID_BODIES[endpoint])[:-1] + ', "extra": ' + extra + "}"
@@ -736,6 +741,7 @@ def test_chunked_request_bodies_are_limited(endpoint):
             endpoint,
             input_stream=io.BytesIO(json.dumps(VALID_BODIES[endpoint]).encode().ljust(size)),
             content_type="application/json",
+            headers={"Transfer-Encoding": "chunked"},
             environ_overrides={"wsgi.input_terminated": True},
         )
 
