@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.13
+**Version:** 1.1.14
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-31 — Restore MIT notices on copied components
+
+- `input`, `native-select` and `textarea` are re-added from derailleur `v0.1.8`, which keeps the
+  shadcn/ui MIT notice when shadcn installs them; `color-mode.ts` gets its two comments back
+- Comments only: the app is unchanged. Bumped version to 1.1.14.
 
 ### 2026-12-30 — Task form fields and change guards re-sync
 

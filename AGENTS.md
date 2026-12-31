@@ -148,7 +148,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | `backend/seattle.txt` | Full-size sample (same format, more records) |
 | `frontend/src/App.tsx` | Page layout: header, form column, result column |
 | `frontend/src/components/export-form.tsx`, `export-results.tsx`, `fix-json-panel.tsx` | The export form, the result and log panel, and **Debug: Fix Raw JSON** |
-| `frontend/src/components/ui/`, `frontend/src/lib/color-mode.ts` | Copied from [derailleur](https://github.com/nickmagruder/derailleur) (v0.1.1). **Never edit them here**: fix derailleur, tag it and re-add (`npx shadcn@4 add nickmagruder/derailleur/<item>#<tag> -y`, `-y -o` to replace a changed item) |
+| `frontend/src/components/ui/`, `frontend/src/lib/color-mode.ts` | Copied from [derailleur](https://github.com/nickmagruder/derailleur) (v0.1.8 for `input`, `native-select`, `textarea` and `color-mode.ts`; v0.1.1 for the rest). **Never edit them here**: fix derailleur, tag it and re-add (`npx shadcn@4 add nickmagruder/derailleur/<item>#<tag> -y`, `-y -o` to replace a changed item) |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
 | `frontend/src/lib/local-date.ts` | Today's local date, and the page-return events that refresh it |
