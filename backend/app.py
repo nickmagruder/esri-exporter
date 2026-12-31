@@ -181,8 +181,21 @@ def _unwrap_json(text):
     return _load_json(text)
 
 
+def _invalid_record_message(field, number):
+    return f"Invalid {field} in record {number}"
+
+
 class InvalidRecordError(ValueError):
-    """A record has a value that isn't a valid number for its column. The message is safe to return to the caller."""
+    """
+    A record has a value that isn't a valid number for its column.
+
+    Endpoints build their response from field and number, never from the exception's text.
+    """
+
+    def __init__(self, field, number):
+        super().__init__(_invalid_record_message(field, number))
+        self.field = field
+        self.number = number
 
 
 def generate_sql(records, mode, batch_size=500):
@@ -214,7 +227,7 @@ def generate_sql(records, mode, batch_size=500):
             return "NULL"
         # type(), not isinstance(): a bool is an int. NaN fails the range check.
         if type(value) not in kinds or not low <= value <= high:
-            raise InvalidRecordError(f"Invalid {field} in record {number}")
+            raise InvalidRecordError(field, number)
         return str(value)
 
     def map_placeholder(value):
@@ -527,7 +540,7 @@ if FLASK_AVAILABLE:
         try:
             sql = generate_sql(records, mode, batch_size)
         except InvalidRecordError as e:
-            return jsonify({"error": str(e)}), 400
+            return jsonify({"error": _invalid_record_message(e.field, e.number)}), 400
 
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -667,7 +680,8 @@ if FLASK_AVAILABLE:
             sql = generate_sql(records, mode, batch_size)
         except InvalidRecordError as e:
             app.logger.warning("WSDOT returned an invalid record (rpt=%s): %s", rpt_name, e)
-            return jsonify({"error": f"{e} from WSDOT. Narrow the date range to leave it out."}), 502
+            message = _invalid_record_message(e.field, e.number)
+            return jsonify({"error": f"{message} from WSDOT. Narrow the date range to leave it out."}), 502
 
         response = app.make_response(sql)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
