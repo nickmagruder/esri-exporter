@@ -18,7 +18,15 @@ import pytest
 import requests
 from werkzeug.datastructures import FileStorage
 from werkzeug.test import encode_multipart
-from app import MAX_JSON_CONTAINERS, MAX_JSON_DEPTH, app, fix_malformed_json, generate_sql, parse_malformed_json
+from app import (
+    MAX_JSON_CONTAINERS,
+    MAX_JSON_DEPTH,
+    InvalidRecordError,
+    app,
+    fix_malformed_json,
+    generate_sql,
+    parse_malformed_json,
+)
 
 SAMPLE_FILE = os.path.join(os.path.dirname(__file__), "seattle short.txt")
 
@@ -1025,6 +1033,29 @@ def test_fetch_rejects_invalid_numbers(caplog):
     assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
     assert "Invalid Latitude in record 2" in caplog.text
     assert "bad-value" not in caplog.text
+
+
+def _invalid_record_with_other_text():
+    """An InvalidRecordError whose own text must not reach the caller."""
+    error = InvalidRecordError("Latitude", 2)
+    error.args = ("internal detail",)
+    return error
+
+
+def test_upload_does_not_return_the_exception_text():
+    with patch("app.generate_sql", side_effect=_invalid_record_with_other_text()):
+        result = _post_upload(None)
+    assert result.status_code == 400
+    assert result.json == {"error": "Invalid Latitude in record 2"}
+
+
+def test_fetch_does_not_return_the_exception_text():
+    body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    with patch("app.requests.get", return_value=Mock(text="[]")):
+        with patch("app.generate_sql", side_effect=_invalid_record_with_other_text()):
+            result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
+    assert result.status_code == 502
+    assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
 
 
 @pytest.mark.parametrize(
