@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.10
+**Version:** 1.1.12
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -142,7 +142,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ### 2026-12-30 — Update the Dependabot auto-merge workflow
 
 - Dependabot auto-merge now covers only the `dev-patch`, `repo-tooling` and `python` groups and turns
-  off when anyone but Dependabot pushes to the branch. The app is unchanged. Bumped version to 1.1.10.
+  off when anyone but Dependabot pushes to the branch. The app is unchanged. Bumped version to 1.1.12.
 
 ### 2026-12-30 — Keep exception text out of record error responses
 
