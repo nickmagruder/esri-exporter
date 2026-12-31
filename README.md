@@ -146,6 +146,11 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
   counts test snapshots or files that move with no edits, and paths with spaces or non-ASCII
   characters are now checked. The app is unchanged.
 
+### 2026-12-30 — Update the Dependabot auto-merge workflow
+
+- Dependabot auto-merge now covers only the `dev-patch`, `repo-tooling` and `python` groups and turns
+  off when anyone but Dependabot pushes to the branch. The app is unchanged. Bumped version to 1.1.12.
+
 ### 2026-12-30 — Keep exception text out of record error responses
 
 - The two SQL endpoints now build the `Invalid <field> in record <number>` error from the field
