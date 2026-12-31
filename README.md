@@ -144,6 +144,12 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - Dependabot auto-merge now covers only the `dev-patch`, `repo-tooling` and `python` groups and turns
   off when anyone but Dependabot pushes to the branch. The app is unchanged. Bumped version to 1.1.10.
 
+### 2026-12-30 — Keep exception text out of record error responses
+
+- The two SQL endpoints now build the `Invalid <field> in record <number>` error from the field
+  and record number, not from the exception's text (CodeQL `py/stack-trace-exposure`).
+- The response text is unchanged. Bumped version to 1.1.11.
+
 ### 2026-12-30 — Check the docs against the code
 
 - Corrected README, `ARCHITECTURE.md`, `AGENTS.md`, `TUTORIAL.md` and `CONTRIBUTING.md` where they no
