@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.12
+**Version:** 1.1.13
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-30 — Task form fields and change guards re-sync
+
+- The task issue form has new **Out of scope** and **Verify with** fields.
+- Re-synced the change guards from clankers (nickmagruder/clankers#81). The size warning no longer
+  counts test snapshots or files that move with no edits, and paths with spaces or non-ASCII
+  characters are now checked. The app is unchanged.
 
 ### 2026-12-30 — Update the Dependabot auto-merge workflow
 
