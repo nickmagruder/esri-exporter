@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   fetchApiCommit,
   fetchIndex,
+  isSameBackend,
   isSameBuild,
   waitForApi,
   waitForDeploy,
@@ -119,7 +120,7 @@ describe('waitForApi', () => {
   it('gives up when the backend stays different', async () => {
     expect((await runApi([OLD], [NEW])).result).toEqual({
       live: false,
-      lastSeen: `commit ${OLD}, with a different backend`,
+      lastSeen: `commit ${OLD}, whose backend doesn't match`,
     })
   })
 })
@@ -144,5 +145,32 @@ describe('fetchApiCommit', () => {
   it('throws on an HTTP error or a page that is not JSON', async () => {
     await expect(fetchApiCommit(answer('', 503), 'https://site.test')).rejects.toThrow('HTTP 503')
     await expect(fetchApiCommit(answer('<html>'), 'https://site.test')).rejects.toThrow()
+  })
+})
+
+describe('isSameBackend', () => {
+  /** A git that answers the diffs with `statuses` in turn and records every command. */
+  function run(statuses: number[]) {
+    const commands: string[] = []
+    const same = isSameBackend((args) => {
+      commands.push(args[0])
+      return args[0] === 'diff' ? (statuses.shift() ?? null) : 0
+    }, OLD)
+    return { same, commands }
+  }
+
+  it.each([
+    [0, true],
+    [1, false],
+  ])('answers from a diff that exits %i without fetching', (status, same) => {
+    expect(run([status])).toEqual({ same, commands: ['diff'] })
+  })
+
+  it('fetches main for a commit the clone lacks, then compares again', () => {
+    expect(run([128, 0])).toEqual({ same: true, commands: ['diff', 'fetch', 'diff'] })
+  })
+
+  it('says no when the commit is still unknown', () => {
+    expect(run([128, 128]).same).toBe(false)
   })
 })

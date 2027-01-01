@@ -29,8 +29,9 @@ export const isSameBuild = (a: string, b: string): boolean => normalize(a) === n
  * Reads the commit the API says it is running, or null if it names none. Throws if the API
  * can't be reached or answers with an error or something other than JSON.
  */
-export async function fetchApiCommit(fetchFn: Fetch, siteUrl: string): Promise<string | null> {
-  const res = await fetchFn(new URL('/api', siteUrl).href, {
+export async function fetchApiCommit(fetchFn: Fetch, apiUrl: string): Promise<string | null> {
+  // Ask the API's own host: the site's /api/* rewrite doesn't match a bare /api.
+  const res = await fetchFn(new URL('/api', apiUrl).href, {
     cache: 'no-store',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
@@ -38,6 +39,21 @@ export async function fetchApiCommit(fetchFn: Fetch, siteUrl: string): Promise<s
   const { commit } = (await res.json()) as { commit?: unknown }
   // Only a full hash: the value is passed to git and printed in the log.
   return typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null
+}
+
+/** Runs git and returns its exit status. */
+export type Git = (args: string[]) => number | null
+
+/** Whether backend/ at `commit` matches the checked-out commit. */
+export function isSameBackend(git: Git, commit: string): boolean {
+  const diff = () => git(['diff', '--quiet', commit, 'HEAD', '--', 'backend'])
+  let status = diff()
+  // 1 means they differ. Anything else may be a commit pushed to main since the checkout.
+  if (status !== 0 && status !== 1) {
+    git(['fetch', '--quiet', 'origin', 'main'])
+    status = diff()
+  }
+  return status === 0
 }
 
 export interface PollOptions {
@@ -105,6 +121,6 @@ export function waitForApi(options: ApiWaitOptions): Promise<WaitResult> {
   return poll(async () => {
     const commit = await getCommit()
     if (commit === null) return 'no commit'
-    return hasSameBackend(commit) ? null : `commit ${commit}, with a different backend`
+    return hasSameBackend(commit) ? null : `commit ${commit}, whose backend doesn't match`
   }, options)
 }
