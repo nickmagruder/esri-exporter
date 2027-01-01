@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.12
+**Version:** 1.1.16
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,34 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-31 — Smoke test waits for the API deploy
+
+- `GET /api` also returns `commit` on Render, from `RENDER_GIT_COMMIT`
+- The `smoke` workflow waits until the API reports a commit with the same `backend/` as the one
+  pushed, in place of a fixed 5-minute pause, and fails if it never does (#129)
+- Bumped version to 1.1.16.
+
+### 2026-12-31 — Repeat the date error
+
+- Pressing the export button again with the same bad dates now puts the date error up afresh, for
+  a screen reader to read again (not yet rechecked with NVDA); before, the second press was silent
+- Start Date's default year is read when the form opens, from the same clock as End Date; the tests
+  that set a 2026 date no longer fail once the real year is 2027
+- Bumped version to 1.1.15.
+
+### 2026-12-31 — Restore MIT notices on copied components
+
+- `input`, `native-select` and `textarea` are re-added from derailleur `v0.1.8`, which keeps the
+  shadcn/ui MIT notice when shadcn installs them; `color-mode.ts` gets its two comments back
+- Comments only: the app is unchanged. Bumped version to 1.1.14.
+
+### 2026-12-30 — Task form fields and change guards re-sync
+
+- The task issue form has new **Out of scope** and **Verify with** fields.
+- Re-synced the change guards from clankers (nickmagruder/clankers#81). The size warning no longer
+  counts test snapshots or files that move with no edits, and paths with spaces or non-ASCII
+  characters are now checked. The app is unchanged.
 
 ### 2026-12-30 — Update the Dependabot auto-merge workflow
 
