@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.0
+**Version:** 1.1.16
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -25,7 +25,8 @@ No credentials are required to fetch data. No direct database connection is made
 3. Import  →  Download the .sql file and run it against CrashMap's PostgreSQL database
 ```
 
-After importing, refresh CrashMap's materialized views and new records appear on the map.
+New records appear on CrashMap's map after the import. Refresh its materialized views so the filter
+dropdowns list any new counties, cities and years.
 
 ---
 
@@ -35,6 +36,8 @@ After importing, refresh CrashMap's materialized views and new records appear on
 - **Mode selector** — choose Pedestrian or Bicyclist; the selected mode is stamped onto every record in the output
 - **Date range picker** — any range the WSDOT portal supports (up to 10 years back)
 - **Safe, idempotent imports** — guarded upserts refresh same-mode rows, let Pedestrian data replace Bicyclist data, and prevent Bicyclist data from overwriting Pedestrian rows
+- **Result and log** — shows the mode, date range, record count, file name and size of the latest export, and a log of this visit's exports (kept in memory only)
+- **Light and dark modes** — with a toggle in the header
 - **Automatic field mapping** — maps WSDOT fields to CrashMap's PostgreSQL schema, including NULL coercion and string sanitization
 - **PostGIS ready** — latitude and longitude are inserted; the `geom` geometry column is computed automatically by the database
 - **Stateless pipeline** — no database connection in the pipeline itself; output is always a portable `.sql` file
@@ -43,8 +46,8 @@ After importing, refresh CrashMap's materialized views and new records appear on
 
 ## Prerequisites
 
-- **Python** 3.11 or higher
-- **Node.js** and npm
+- **Python** 3.14 (Render runs the version in `backend/.python-version`)
+- **Node.js** 24 (`.nvmrc`) and npm
 
 ---
 
@@ -86,7 +89,7 @@ The Vite dev server proxies all `/api/*` requests to the Flask backend automatic
    psql "$DATABASE_URL" -f crashmap_pedestrian_20250101_20251231.sql
    ```
 
-1. Refresh CrashMap's materialized views so new data appears in the app:
+1. Refresh CrashMap's materialized views so its filters include the new data:
 
    ```sql
    REFRESH MATERIALIZED VIEW filter_metadata;
@@ -104,7 +107,9 @@ For the complete import runbook — including database preparation, validation q
 | Endpoint | Method | Description |
 | -------- | ------ | ----------- |
 | `/api/fetch-and-generate-sql` | POST | Calls WSDOT API directly and returns a `.sql` file download |
-| `/api/generate-sql` | POST | Generates SQL from a manually uploaded `.txt` file (fallback) |
+| `/api/generate-sql` | POST | Generates SQL from an uploaded `.txt` file (fallback; API only, no screen for it) |
+| `/api/fix-json` | POST | Formats a raw WSDOT response as readable JSON (**Debug: Fix Raw JSON** in the UI) |
+| `/api` | GET | Health check |
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
@@ -128,11 +133,114 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 | ----- | ---------- |
 | Frontend | React 19 + TypeScript 6 (Vite 8, Tailwind CSS 4, TanStack Query v5) |
 | Backend | Python 3.14 + Flask 3.1 (Gunicorn 27 in production) |
-| Hosting | Render (full-stack — `render.yaml` in repo root) |
+| Hosting | Render: a Python web service and a static site, set up in the dashboard (`render.yaml` is reference only) |
 
 ---
 
 ## Changelog
+
+### 2026-12-31 — Smoke test waits for the API deploy
+
+- `GET /api` also returns `commit` on Render, from `RENDER_GIT_COMMIT`
+- The `smoke` workflow waits until the API reports a commit with the same `backend/` as the one
+  pushed, in place of a fixed 5-minute pause, and fails if it never does (#129)
+- Bumped version to 1.1.16.
+
+### 2026-12-31 — Repeat the date error
+
+- Pressing the export button again with the same bad dates now puts the date error up afresh, for
+  a screen reader to read again (not yet rechecked with NVDA); before, the second press was silent
+- Start Date's default year is read when the form opens, from the same clock as End Date; the tests
+  that set a 2026 date no longer fail once the real year is 2027
+- Bumped version to 1.1.15.
+
+### 2026-12-31 — Restore MIT notices on copied components
+
+- `input`, `native-select` and `textarea` are re-added from derailleur `v0.1.8`, which keeps the
+  shadcn/ui MIT notice when shadcn installs them; `color-mode.ts` gets its two comments back
+- Comments only: the app is unchanged. Bumped version to 1.1.14.
+
+### 2026-12-30 — Task form fields and change guards re-sync
+
+- The task issue form has new **Out of scope** and **Verify with** fields.
+- Re-synced the change guards from clankers (nickmagruder/clankers#81). The size warning no longer
+  counts test snapshots or files that move with no edits, and paths with spaces or non-ASCII
+  characters are now checked. The app is unchanged.
+
+### 2026-12-30 — Update the Dependabot auto-merge workflow
+
+- Dependabot auto-merge now covers only the `dev-patch`, `repo-tooling` and `python` groups and turns
+  off when anyone but Dependabot pushes to the branch. The app is unchanged. Bumped version to 1.1.12.
+
+### 2026-12-30 — Keep exception text out of record error responses
+
+- The two SQL endpoints now build the `Invalid <field> in record <number>` error from the field
+  and record number, not from the exception's text (CodeQL `py/stack-trace-exposure`).
+- The response text is unchanged. Bumped version to 1.1.11.
+
+### 2026-12-30 — Check the docs against the code
+
+- Corrected README, `ARCHITECTURE.md`, `AGENTS.md`, `TUTORIAL.md` and `CONTRIBUTING.md` where they no
+  longer matched the code: tool versions, endpoints and their errors, the fallback for a saved WSDOT
+  response, adding a mode, batching, the sample SQL, what the materialized views affect, and test counts
+- `ARCHITECTURE.md` §8 (the original build plan) is now a short history, and §11 lists the mitigations
+  that exist
+- Replaced the Vite template text in `frontend/README.md`. No code change (#36).
+
+### 2026-12-30 — Check numbers and mode length when generating SQL
+
+- Validate numeric fields and limit the mode length when generating SQL. A latitude, longitude or
+  number of involved persons that isn't valid for its column returns an error naming the field and
+  record
+- `mode` in `POST /api/generate-sql` can be 100 characters at most
+- The SQL for valid data is unchanged. Bumped version to 1.1.9.
+
+### 2026-12-30 — Accept UTF-8 uploads with a byte order mark
+
+- `POST /api/generate-sql` accepts UTF-8 files with or without a leading byte order mark (BOM).
+  Bumped version to 1.1.8 (#111).
+
+### 2026-12-30 — Smoke test after each deploy
+
+- New `smoke` workflow: after a push to `main` it waits for Render to serve the new build, then checks
+  that the page loads and the API answers a known request that doesn't need WSDOT. It also runs daily
+  and by hand
+- Run it from a checkout with `npm run smoke` at the repo root
+- No app change. Bumped version to 1.1.7 (#56).
+
+### 2026-12-30 — Default End Date to the local date
+
+- End Date defaults to today in your time zone, not the UTC date, and moves to the new day when you
+  come back to a tab left open past midnight, or submit it; a date you changed stays
+- No backend change. Bumped version to 1.1.6 (#121).
+
+### 2026-12-30 — End-to-end tests use the endpoints' parser
+
+- `backend/test_e2e.py` parses WSDOT's response with `parse_malformed_json()`, as both SQL endpoints do,
+  so a live run also covers the JSON limits (#136). No app change. Bumped version to 1.1.5.
+
+### 2026-12-30 — JSON errors for invalid fetch requests
+
+- `POST /api/fetch-and-generate-sql` returns a JSON 400 for an empty or invalid JSON body, and a JSON
+  415 for a `Content-Type` that isn't JSON, instead of an HTML error page (#130). Bumped version to 1.1.4.
+
+### 2026-12-30 — Limit request size and JSON nesting
+
+- JSON over 10 levels deep, or with more than 100,000 lists and objects, returns 400 when it is in
+  a request, and 502 when it comes from WSDOT (#112)
+- Requests over 4 MB return 413 (16 MB for `POST /api/generate-sql`)
+- Both SQL endpoints parse the records directly instead of building indented JSON first; the SQL is
+  unchanged. Bumped version to 1.1.3.
+
+### 2026-12-30 — Reject records that aren't objects
+
+- When the uploaded list holds anything other than objects, such as `[1]` or `[null]`,
+  `POST /api/generate-sql` returns a JSON 400 instead of an HTML 500 page (#113). Bumped version to 1.1.2.
+
+### 2026-12-30 — Re-sync the change guards test
+
+- Re-synced the change guards test from clankers, which drops a type cast (nickmagruder/clankers#294).
+  No app change. Bumped version to 1.1.1.
 
 ### 2026-12-29 — Restyle the exporter on derailleur
 

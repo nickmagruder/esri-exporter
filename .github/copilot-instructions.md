@@ -20,7 +20,7 @@ order and rank findings most severe first:
    it against the production database. Check quoting, NULL coercion, the
    WSDOT → CrashMap field mapping, batching, and the guarded upsert (a
    Bicyclist row never overwrites a Pedestrian one; `geom` is never inserted).
-2. **Correctness:** WSDOT response parsing (`fix_malformed_json`), date
+2. **Correctness:** WSDOT response parsing (`parse_malformed_json`), date
    handling (`YYYYMMDD` in, ISO dates out), error responses and status codes,
    frontend validation and download flow.
 3. **Security:** see the rules below.

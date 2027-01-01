@@ -36,9 +36,9 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
   scan (install it with `winget install Gitleaks.Gitleaks` or your package
   manager). Never skip them with `--no-verify`.
 - **Versioning:** semver in the `**Version:**` line of `README.md`; every
-  change gets a changelog entry (newest first). PATCH for fixes and docs,
-  MINOR for new features (SQL generation, fetch, import), MAJOR for breaking
-  changes to the API or pipeline.
+  change gets a changelog entry (newest first). PATCH for fixes, MINOR
+  for new features (SQL generation, fetch, import), MAJOR for breaking changes
+  to the API or pipeline. Docs-only changes don't bump the version.
 
 ## Coding standards
 
@@ -63,10 +63,11 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
 
 ### Tests
 
-- `frontend/src/App.test.tsx` (Vitest, `npm test` in `frontend/`) covers the form;
-  add tests when its behaviour changes.
-- `backend/test_json_fixer.py` (pytest) covers parsing and SQL generation;
-  add tests with every change there.
+- `frontend/src/App.test.tsx` and `frontend/src/components/export-form.test.tsx`
+  (Vitest, `npm test` in `frontend/`) cover the form, and the export hook and library
+  have tests beside them; add tests when behaviour changes.
+- `backend/test_json_fixer.py` (pytest) covers parsing, SQL generation and the API
+  endpoints; add tests with every change there.
 - `backend/test_e2e.py` calls the live WSDOT API; run it by hand for changes
   to fetching or mapping.
 - For refactors or dependency changes, compare generated SQL before and

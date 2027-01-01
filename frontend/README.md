@@ -1,50 +1,21 @@
-# React + TypeScript + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The CrashMap Data Pipeline's web app: React 19, TypeScript, Vite, Tailwind CSS 4 and TanStack Query,
+with components from [derailleur](https://github.com/nickmagruder/derailleur).
 
-Currently, two official plugins are available:
+Needs Node 24. From this folder:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Command | What it does |
+| --- | --- |
+| `npm install` | Install dependencies |
+| `npm run dev` | Dev server at <http://localhost:5173>; sends `/api` to the backend on port 5000 |
+| `npm test` | Vitest tests |
+| `npm run lint` | ESLint, zero warnings allowed |
+| `npm run typecheck` | Type check; `npm run build` doesn't do this |
+| `npm run knip` | Find unused files, exports and dependencies |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
-
-- Configure the top-level `parserOptions` property like this:
-
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
-
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
-
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
-
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
-```
+Don't edit `src/components/ui/` or `src/lib/color-mode.ts` here: they are copied from derailleur.
+See the root [`README.md`](../README.md) for setup, [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the
+design and [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the standards.

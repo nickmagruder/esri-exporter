@@ -14,7 +14,7 @@ The full workflow has five stages, plus a one-time database preparation stage fo
 1. **Fetch** — The pipeline calls the WSDOT API directly; you select mode and date range in the UI
 2. **Generate** — The pipeline converts the response to SQL and offers a `.sql` file download
 3. **Import** — Run the `.sql` file against CrashMap's PostgreSQL database
-4. **Refresh** — Refresh CrashMap's materialized views so new data appears in the app
+4. **Refresh** — Refresh CrashMap's materialized views so the filters include the new data
 5. **Validate** — Run data integrity checks to confirm the import is complete and correct
 
 > **Important — Pedestrian data is authoritative for shared crashes.**
@@ -158,7 +158,7 @@ The guarded upsert preserves Pedestrian priority regardless of import order.
 ### Fallback: Manual Copy from DevTools
 
 If the direct API fetch is unavailable (network restrictions, API changes, testing), you
-can manually copy the response from the browser and paste it into the pipeline.
+can manually copy the response from the browser and send it to the API as a file.
 
 1. Open the WSDOT portal in a browser
 2. Open **DevTools** → **Network** tab
@@ -166,9 +166,18 @@ can manually copy the response from the browser and paste it into the pipeline.
 4. Find the `GetPublicPortalData` request in the Network tab
 5. Click it → **Response** tab → select all → copy
 6. In the pipeline, expand the **Debug: Fix Raw JSON** section and paste the response
-   to confirm the JSON parses correctly
-7. To generate SQL from the copied response, use `POST /api/generate-sql` directly via
-   `curl` or a tool like Insomnia/Postman (see `ARCHITECTURE.md` §7)
+   to confirm the JSON parses correctly. Skip this step for a response of more than about three
+   years: the panel takes requests up to 4 MB, and the upload in step 7 up to 16 MB
+7. To generate SQL, save the copied response as a UTF-8 `.txt` file (with or without a byte
+   order mark) and send it to `POST /api/generate-sql` with `curl` or a tool like Insomnia/Postman
+   (see `ARCHITECTURE.md` §7). The UI has no upload:
+
+   ```bash
+   curl --fail-with-body -F "file=@response.txt" -F "mode=Pedestrian" \
+     -o crashmap_pedestrian.sql http://localhost:5000/api/generate-sql
+   ```
+
+   If `curl` reports an error, don't import `crashmap_pedestrian.sql`: it isn't the new SQL.
 
 The raw response is a single line of escaped JSON (a JSON string containing the array) — this is expected.
 
@@ -202,7 +211,7 @@ postgresql://user:password@hostname.render.com:5432/dbname?sslmode=require
 #### Option A — `psql` (command line)
 
 ```bash
-psql "$DATABASE_URL" -f crashmap_import_2026-02-24.sql
+psql "$DATABASE_URL" -f crashmap_pedestrian_20250101_20251231.sql
 ```
 
 You should see output like:
@@ -288,20 +297,20 @@ Use this checklist each time you import new data.
 
 - [ ] Open CrashMap Data Pipeline
 - [ ] Set Mode = `Pedestrian`
-- [ ] Set date range (e.g. `20250101` – `20251231`)
+- [ ] Set Start Date and End Date (e.g. January 1 to December 31, 2025)
 - [ ] Click **Fetch from WSDOT & Download SQL** — file downloads automatically
 - [ ] Run `.sql` against Render PostgreSQL: `psql "$DATABASE_URL" -f <file>.sql`
 - [ ] Confirm insert counts in psql output
 - [ ] Spot-check a record in the database
 
-### Bicyclist Import (run after Pedestrian)
+### Bicyclist Import (either order works)
 
 - [ ] Open CrashMap Data Pipeline
 - [ ] Set Mode = `Bicyclist`
 - [ ] Set same date range as Pedestrian import
 - [ ] Click **Fetch from WSDOT & Download SQL** — file downloads automatically
 - [ ] Run `.sql` against Render PostgreSQL: `psql "$DATABASE_URL" -f <file>.sql`
-- [ ] Confirm insert counts (some `0` rows expected for cross-report duplicates)
+- [ ] Confirm insert counts (they can be lower than the batch size: rows that would overwrite a Pedestrian record are skipped)
 
 ### After Both Imports
 
@@ -389,16 +398,21 @@ under-counts may indicate a failed or incomplete import batch.
 may have returned an invalid response or timed out. Try a narrower date range, or wait and retry.
 Use the DevTools fallback (see Stage 1) if the API is consistently unreachable.
 
+**`Invalid <field> in record <number>`:** That record has a latitude, longitude or number of
+involved persons that isn't valid. Retrying won't help, and neither will the upload fallback, which
+refuses the same record. Split the date range into shorter exports to leave the record out.
+
 **`WSDOT API request failed (HTTP 404)`:** WSDOT has moved the endpoint. This
 happened in 2026, when `CrashDataPortalService.svc/REST/` became
 `Api/CrashDataPortalService/`. Retrying won't help. To find the new URL, see
 "Endpoint history" in `ARCHITECTURE.md` §2. Then update `_WSDOT_BASE_URL` in
 `backend/app.py` and `backend/test_e2e.py`, and run `python test_e2e.py` to confirm.
 
-**Fallback paste/upload path:** The pasted or uploaded content may be incomplete.
+**Fallback path (Debug: Fix Raw JSON or `POST /api/generate-sql`):** The pasted or uploaded
+content may be incomplete.
 Copy the full response again from the DevTools Network tab — ensure you selected all
-text in the Response panel. Do not open or edit the file in a text editor, as some
-editors reformat or trim content.
+text in the Response panel. Pasting it into a text editor and saving
+it is fine, but don't reformat or edit the content.
 
 ### psql: SSL connection required
 
@@ -412,14 +426,18 @@ You are connecting with the wrong database user or to the wrong database. Check 
 
 ### Records imported but don't appear on the map
 
+The map reads `crashdata` directly, so it doesn't depend on the materialized views. Check that
+CrashMap's filters include the mode, dates and place you imported, then hard-refresh the browser tab
+(`Ctrl+Shift+R` / `Cmd+Shift+R`).
+
+### New counties, cities or years are missing from the filters
+
 The materialized views need refreshing. Run:
 
 ```sql
 REFRESH MATERIALIZED VIEW filter_metadata;
 REFRESH MATERIALIZED VIEW available_years;
 ```
-
-Then hard-refresh the CrashMap browser tab (`Ctrl+Shift+R` / `Cmd+Shift+R`).
 
 ### Duplicate records (same crash in both ped and bike reports)
 

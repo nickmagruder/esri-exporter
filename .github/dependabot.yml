@@ -15,7 +15,7 @@ updates:
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
     groups:
-      # Patch-only dev group: the one kind of PR that auto-merges
+      # Patch-only dev group: one of the groups that auto-merge
       # (.github/workflows/dependabot-auto-merge.yml).
       dev-patch:
         dependency-type: development

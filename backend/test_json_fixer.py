@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for fix_malformed_json() and generate_sql() in app.py.
+"""Unit tests for the JSON parsing, generate_sql() and the endpoints in app.py.
 
 Run with pytest:
     pytest test_json_fixer.py -v
@@ -16,7 +16,17 @@ from unittest.mock import Mock, patch
 
 import pytest
 import requests
-from app import app, fix_malformed_json, generate_sql
+from werkzeug.datastructures import FileStorage
+from werkzeug.test import encode_multipart
+from app import (
+    MAX_JSON_CONTAINERS,
+    MAX_JSON_DEPTH,
+    InvalidRecordError,
+    app,
+    fix_malformed_json,
+    generate_sql,
+    parse_malformed_json,
+)
 
 SAMPLE_FILE = os.path.join(os.path.dirname(__file__), "seattle short.txt")
 
@@ -465,10 +475,14 @@ def _post_fetch(**overrides):
 
 def _post_upload(batch_size=None, mode="Pedestrian", content=b'[{"ColliRptNum": "1"}, {"ColliRptNum": "2"}]'):
     """POST a file, by default with two records, to the upload endpoint."""
-    form = {"mode": mode, "file": (io.BytesIO(content), "data.txt")}
+    form = {"mode": mode, "file": FileStorage(io.BytesIO(content), "data.txt")}
     if batch_size is not None:
         form["batch_size"] = batch_size
-    return app.test_client().post("/api/generate-sql", data=form, content_type="multipart/form-data")
+    # Encoded here because the test client leaves a temporary file open for a large form.
+    boundary, body = encode_multipart(form)
+    return app.test_client().post(
+        "/api/generate-sql", data=body, content_type=f"multipart/form-data; boundary={boundary}"
+    )
 
 
 @pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
@@ -556,7 +570,7 @@ def test_upload_accepts_single_line_modes(value, mode):
         ("a\u2028b\u0085c", "a-b-c"),
         ("---", "other"),
         ('"', "other"),
-        ("a" * 5000, "a" * 50),
+        ("a" * 100, "a" * 50),
         ("a" * 49 + " b", "a" * 49),
     ],
 )
@@ -571,6 +585,15 @@ def test_upload_mode_becomes_a_safe_filename(mode, slug):
     assert sql.count("'" + mode.replace("'", "''") + "')") == 2
 
 
+def test_upload_limits_the_mode_length():
+    # Spaces around the mode are trimmed before it is measured.
+    for mode in ["m" * 100, " " + "m" * 100 + " "]:
+        assert _post_upload(mode=mode).status_code == 200
+    result = _post_upload(mode="m" * 101)
+    assert result.status_code == 400
+    assert result.json == {"error": "Invalid mode: must be 100 characters or fewer"}
+
+
 @pytest.mark.parametrize("mode", ["", "   ", "\r\n"])
 def test_upload_reports_missing_mode(mode):
     result = _post_upload(mode=mode)
@@ -578,18 +601,30 @@ def test_upload_reports_missing_mode(mode):
     assert result.json["error"] == "Missing required field: mode"
 
 
+@pytest.mark.parametrize("endpoint", ["/api/fetch-and-generate-sql", "/api/fix-json"])
 @pytest.mark.parametrize("body", ["", "{", "not json", '{"malformed_json": }', b"\xff\xfe"])
-def test_fix_json_rejects_invalid_json(body):
-    result = app.test_client().post("/api/fix-json", data=body, content_type="application/json")
+def test_json_endpoints_reject_invalid_json(endpoint, body):
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "Request body must be valid JSON"
+    assert result.json == {"error": "Request body must be valid JSON"}
+    mock_get.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "endpoint, body",
+    [
+        ("/api/fetch-and-generate-sql", '{"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}'),
+        ("/api/fix-json", '{"malformed_json": "[1]"}'),
+    ],
+)
 @pytest.mark.parametrize("content_type", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
-def test_fix_json_rejects_wrong_content_type(content_type):
-    result = app.test_client().post("/api/fix-json", data='{"malformed_json": "[1]"}', content_type=content_type)
+def test_json_endpoints_reject_wrong_content_type(endpoint, body, content_type):
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type=content_type)
     assert result.status_code == 415
-    assert result.json["error"] == "Content-Type must be application/json"
+    assert result.json == {"error": "Content-Type must be application/json"}
+    mock_get.assert_not_called()
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8", "application/vnd.api+json"])
@@ -602,7 +637,7 @@ def test_fix_json_accepts_json_content_types(content_type):
 def test_fix_json_rejects_deeply_nested_json():
     result = app.test_client().post("/api/fix-json", data="[" * 200_000, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "Request body is nested too deeply"
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
 
 
 def test_fix_json_unexpected_errors_do_not_leak_details():
@@ -614,8 +649,8 @@ def test_fix_json_unexpected_errors_do_not_leak_details():
 
 @pytest.mark.parametrize(
     "malformed_json",
-    ["[" * 200_000, json.dumps("[" * 200_000), "9" * 5_000],
-    ids=["nested", "double-encoded nested", "integer over Python's digit limit"],
+    ["9" * 5_000, '[{"ColliRptNum": ' + "9" * 5_000 + "}]"],
+    ids=["integer over Python's digit limit", "over-long integer in a record"],
 )
 def test_fix_json_hides_interpreter_errors(malformed_json):
     result = app.test_client().post("/api/fix-json", json={"malformed_json": malformed_json})
@@ -633,8 +668,8 @@ def test_fix_json_still_reports_unfixable_input():
 
 @pytest.mark.parametrize(
     "content",
-    [b"[" * 200_000, json.dumps("[" * 200_000).encode(), b"9" * 5_000, b'[{"ColliRptNum": ' + b"9" * 5_000 + b"}]"],
-    ids=["nested", "double-encoded nested", "integer over Python's digit limit", "over-long integer in a record"],
+    [b"9" * 5_000, b'[{"ColliRptNum": ' + b"9" * 5_000 + b"}]"],
+    ids=["integer over Python's digit limit", "over-long integer in a record"],
 )
 def test_upload_hides_interpreter_errors(content):
     result = _post_upload(content=content)
@@ -642,12 +677,212 @@ def test_upload_hides_interpreter_errors(content):
     assert result.json["error"] == "Failed to parse JSON: the file could not be processed"
 
 
-@pytest.mark.parametrize("error", [RecursionError("private detail"), ValueError("private detail")])
-def test_upload_hides_errors_from_parsing_the_fixed_json(error):
-    with patch("app.fix_malformed_json", return_value="[]"), patch("app.json.loads", side_effect=error):
+def test_upload_hides_unexpected_parsing_errors():
+    with patch("app.json.loads", side_effect=ValueError("private detail")):
         result = _post_upload()
     assert result.status_code == 400
     assert result.json["error"] == "Failed to parse JSON: the file could not be processed"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_upload_accepts_utf8_with_or_without_bom(encoding):
+    content = '[{"ColliRptNum": "123", "CityName": "Montréal"}]'.encode(encoding)
+    result = _post_upload(content=content)
+    assert result.status_code == 200
+    assert "'Montréal'" in result.get_data(as_text=True)
+
+
+def _nested(levels):
+    """JSON text with this many levels: a list holding one record whose value is nested lists."""
+    return '[{"CityName": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"
+
+
+TOO_DEEP = pytest.mark.parametrize(
+    "text",
+    [_nested(11), json.dumps(_nested(11)), _nested(900), _nested(90_000), json.dumps(_nested(90_000)), '{"a":' * 11 + "1" + "}" * 11],
+    ids=["one over", "one over, double-encoded", "900 levels", "90,000 levels", "90,000 levels, double-encoded", "objects"],
+)
+
+
+@TOO_DEEP
+def test_upload_rejects_json_nested_too_deeply(text):
+    result = _post_upload(content=text.encode())
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to parse JSON: over the limit of 10 levels or 100000 lists and objects"
+
+
+@TOO_DEEP
+def test_fix_json_rejects_malformed_json_nested_too_deeply(text):
+    with patch("app.fix_malformed_json") as spy:
+        result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
+    assert result.status_code == 400
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    spy.assert_not_called()
+
+
+MANY = "[" + "{}," * (MAX_JSON_CONTAINERS - 1) + "{}]"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [MANY, json.dumps(MANY), '""' + "\\u005b" * (MAX_JSON_CONTAINERS + 1) + '""'],
+    ids=["one over", "one over, double-encoded", "escaped brackets"],
+)
+def test_too_many_lists_and_objects_are_rejected(text):
+    message = "over the limit of 10 levels or 100000 lists and objects"
+    result = _post_upload(content=text.encode())
+    assert result.status_code == 400
+    assert result.json["error"] == f"Failed to parse JSON: {message}"
+    result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
+    assert result.status_code == 400
+    assert result.json["error"] == f"JSON is {message}"
+
+
+def test_lists_and_objects_at_the_limit_are_accepted():
+    text = "[" + "{}," * (MAX_JSON_CONTAINERS - 2) + "{}]"
+    assert len(parse_malformed_json(text)) == MAX_JSON_CONTAINERS - 1
+    assert app.test_client().post("/api/fix-json", json={"malformed_json": text}).status_code == 200
+
+
+VALID_BODIES = {
+    "/api/fix-json": {"malformed_json": "[1]"},
+    "/api/fetch-and-generate-sql": {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
+}
+
+
+@pytest.mark.parametrize("endpoint", VALID_BODIES)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "[" + "[]," * (MAX_JSON_CONTAINERS - 1) + "[]]",
+        "[" + "{}," * (MAX_JSON_CONTAINERS - 1) + "{}]",
+        "[" * 10 + "]" * 10,
+        "[" * 90_000 + "]" * 90_000,
+    ],
+    ids=["one list over", "one object over", "one level over", "90,000 levels"],
+)
+def test_limits_apply_to_the_whole_request_body(endpoint, extra):
+    body = json.dumps(VALID_BODIES[endpoint])[:-1] + ', "extra": ' + extra + "}"
+    with patch("app.requests.get") as mock_get:
+        result = app.test_client().post(endpoint, data=body, content_type="application/json")
+    assert result.status_code == 400
+    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    mock_get.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint", VALID_BODIES)
+def test_chunked_request_bodies_are_limited(endpoint):
+    def post(size):
+        # As a chunked request reaches the app: no Content-Length, and the server ends the stream.
+        return app.test_client().post(
+            endpoint,
+            input_stream=io.BytesIO(json.dumps(VALID_BODIES[endpoint]).encode().ljust(size)),
+            content_type="application/json",
+            headers={"Transfer-Encoding": "chunked"},
+            environ_overrides={"wsgi.input_terminated": True},
+        )
+
+    with patch("app.requests.get", return_value=Mock(text="[]")) as mock_get:
+        assert post(3_999_999).status_code == 200
+        mock_get.reset_mock()
+        result = post(4_000_001)
+    assert result.status_code == 413
+    assert result.json["error"] == "Request is too large"
+    mock_get.assert_not_called()
+
+
+def test_nesting_at_the_limit_is_accepted():
+    text = _nested(MAX_JSON_DEPTH)
+    assert _post_upload(content=text.encode()).status_code == 200
+    result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
+    assert result.status_code == 200
+    assert json.loads(result.json["fixed_json"]) == json.loads(text)
+
+
+def test_fetch_rejects_wsdot_response_nested_too_deeply():
+    with patch("app.requests.get", return_value=Mock(status_code=200, text=_nested(11))):
+        result = app.test_client().post(
+            "/api/fetch-and-generate-sql",
+            json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
+        )
+    assert result.status_code == 502
+    assert result.json["error"] == "WSDOT returned an invalid response. Please retry or narrow the date range."
+
+
+def test_sql_endpoints_do_not_build_the_indented_json():
+    with patch("app.fix_malformed_json") as spy:
+        assert _post_upload().status_code == 200
+        assert _post_fetch()[0].status_code == 200
+    spy.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[{"a": "it\'s"}]',
+        ' [1] ',
+        json.dumps('[{"a": "x"}]'),
+        json.dumps(json.dumps('[{"a": "x"}]')),
+        '"[{\\"a\\": \\"x\\"}]"',
+        '"' + json.dumps('[{"a": "x"}]') + '"',
+        r'"[{\"a\": \"say \\\"hi\\\" C:\\\\dir\"}]"',
+        '"plain"',
+        '""',
+        '"',
+        "",
+        "{nope",
+        '"{nope"',
+        "[NaN, 1e400, 1.10]",
+        '["\\ud800"]',
+        "null",
+        "5",
+    ],
+)
+def test_parse_malformed_json_agrees_with_fix_malformed_json(text):
+    def outcome(function):
+        try:
+            return function(text)
+        except ValueError as e:
+            return str(e), type(e.__cause__)
+
+    def fixed(value):
+        return json.loads(fix_malformed_json(value))
+
+    # repr, because NaN is not equal to itself.
+    assert repr(outcome(parse_malformed_json)) == repr(outcome(fixed))
+
+
+def test_parse_malformed_json_agrees_on_the_sample_file():
+    with open(SAMPLE_FILE, encoding="utf-8") as f:
+        raw = f.read()
+    assert parse_malformed_json(raw) == json.loads(fix_malformed_json(raw))
+
+
+def _post_fix_json_of_size(size):
+    body = b'{"malformed_json": "[1]"}'
+    return app.test_client().post("/api/fix-json", data=body.ljust(size), content_type="application/json")
+
+
+def test_fix_json_limits_the_request_size():
+    assert _post_fix_json_of_size(4_000_000).status_code == 200
+    result = _post_fix_json_of_size(4_000_001)
+    assert result.status_code == 413
+    assert result.json["error"] == "Request is too large"
+
+
+def test_upload_limits_the_request_size():
+    assert _post_upload(content=b"[]".ljust(15_900_000)).status_code == 200
+    result = _post_upload(content=b"[]".ljust(16_000_000))
+    assert result.status_code == 413
+    assert result.json["error"] == "Request is too large"
+
+
+def test_fetch_limits_the_request_size():
+    result = app.test_client().post(
+        "/api/fetch-and-generate-sql", data=b"{}".ljust(4_000_001), content_type="application/json"
+    )
+    assert result.status_code == 413
+    assert result.json["error"] == "Request is too large"
 
 
 @pytest.mark.parametrize("content", [b"\xff\xfe[]", b'[{"CityName": "\xe9"}]'], ids=["UTF-16 BOM", "Latin-1"])
@@ -670,6 +905,25 @@ def test_upload_still_reports_unusable_json(content, message):
     result = _post_upload(content=content)
     assert result.status_code == 400
     assert result.json["error"] == f"Failed to parse JSON: {message}"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"[1]",
+        b"[null]",
+        b'["a"]',
+        b"[[]]",
+        b'[{"ColliRptNum": "1"}, 2]',
+        b'[null, {"ColliRptNum": "1"}]',
+        json.dumps('[{"ColliRptNum": "1"}, null]').encode(),
+    ],
+    ids=["number", "null", "string", "list", "good then bad", "bad then good", "double-encoded mix"],
+)
+def test_upload_rejects_records_that_are_not_objects(content):
+    result = _post_upload(content=content)
+    assert result.status_code == 400
+    assert result.json["error"] == "Failed to parse JSON: expected every record to be an object"
 
 
 @pytest.mark.parametrize("field", ["start_date", "end_date"])
@@ -752,6 +1006,78 @@ def test_upload_accepts_batch_size_boundaries_and_default(value, parsed, stateme
     assert result.get_data(as_text=True).count("INSERT INTO crashdata") == statements
 
 
+BAD_NUMBERS = [
+    *[
+        ("Latitude", value)
+        for value in ["n/a", "47.6", "", True, [1], {"a": 1}, float("nan"), float("inf"), 10**400, 90.1, -90.1]
+    ],
+    *[("Longitude", value) for value in ["n/a", 180.1, -180.1]],
+    *[("InvolvedPersons", value) for value in ["4", 2.0, False, -1, 32768]],
+]
+
+
+@pytest.mark.parametrize("field, value", BAD_NUMBERS)
+def test_upload_rejects_invalid_numbers(field, value):
+    records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: value}]
+    result = _post_upload(batch_size="1", content=json.dumps(records).encode())
+    assert result.status_code == 400
+    assert result.json == {"error": f"Invalid {field} in record 2"}
+
+
+def test_fetch_rejects_invalid_numbers(caplog):
+    body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    wsdot = Mock(text='[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "bad-value"}]')
+    with patch("app.requests.get", return_value=wsdot):
+        result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
+    assert result.status_code == 502
+    assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
+    assert "Invalid Latitude in record 2" in caplog.text
+    assert "bad-value" not in caplog.text
+
+
+def _invalid_record_with_other_text():
+    """An InvalidRecordError whose own text must not reach the caller."""
+    error = InvalidRecordError("Latitude", 2)
+    error.args = ("internal detail",)
+    return error
+
+
+def test_upload_does_not_return_the_exception_text():
+    with patch("app.generate_sql", side_effect=_invalid_record_with_other_text()):
+        result = _post_upload(None)
+    assert result.status_code == 400
+    assert result.json == {"error": "Invalid Latitude in record 2"}
+
+
+def test_fetch_does_not_return_the_exception_text():
+    body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
+    with patch("app.requests.get", return_value=Mock(text="[]")):
+        with patch("app.generate_sql", side_effect=_invalid_record_with_other_text()):
+            result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
+    assert result.status_code == 502
+    assert result.json == {"error": "Invalid Latitude in record 2 from WSDOT. Narrow the date range to leave it out."}
+
+
+@pytest.mark.parametrize(
+    "field, value, literal",
+    [
+        ("Latitude", None, "NULL"),
+        ("Latitude", 47, "47"),
+        ("Latitude", 90, "90"),
+        ("Latitude", -90, "-90"),
+        ("Longitude", 180, "180"),
+        ("Longitude", -180, "-180"),
+        ("InvolvedPersons", 0, "0"),
+        ("InvolvedPersons", 32767, "32767"),
+    ],
+)
+def test_valid_numbers_are_written_unchanged(field, value, literal):
+    record = {"ColliRptNum": "1", "InvolvedPersons": 1, "Latitude": 1.5, "Longitude": 2.5, field: value}
+    expected = {"InvolvedPersons": "1", "Latitude": "1.5", "Longitude": "2.5", field: literal}
+    row = f"{expected['InvolvedPersons']}, {expected['Latitude']}, {expected['Longitude']}, 'Pedestrian')"
+    assert row in generate_sql([record], "Pedestrian")
+
+
 # ---------------------------------------------------------------------------
 # Entry point for direct execution
 # ---------------------------------------------------------------------------
@@ -787,3 +1113,15 @@ if __name__ == "__main__":
             failed += 1
 
     print(f"\n{passed} passed, {failed} failed")
+
+
+@pytest.mark.parametrize("value", [None, "", "0123456789abcdef0123456789abcdef01234567"])
+def test_api_reports_its_commit_only_when_render_sets_it(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    else:
+        monkeypatch.setenv("RENDER_GIT_COMMIT", value)
+    result = app.test_client().get("/api")
+    assert result.status_code == 200
+    assert result.get_json().get("commit") == (value or None)
+    assert ("commit" in result.get_json()) == bool(value)

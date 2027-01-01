@@ -11,8 +11,8 @@
 ### Purpose
 
 The Washington State Department of Transportation (WSDOT) exposes bicyclist and pedestrian
-crash data through a public REST API (the ESRI map portal's data service). The response is a
-double-encoded JSON string that is not directly usable.
+crash data through a public REST API (the ESRI map portal's data service). The response is
+a JSON string that holds the array of records, so it has to be decoded before use (see §2).
 
 This pipeline calls the WSDOT API from the backend, normalizes the JSON, maps fields to
 CrashMap's database schema, and outputs a `.sql` file containing batched `INSERT` statements
@@ -24,7 +24,8 @@ ready to run against CrashMap's PostgreSQL database on Render.
   file that the operator runs manually via `psql` or a GUI tool. Credentials never touch the
   pipeline.
 - **Server-side fetching and processing.** The backend calls the WSDOT API directly — no
-  browser copy-paste required. Supports bulk multi-year imports.
+  browser copy-paste required. One date range can span several years; there is no bulk import that
+  splits a long range into separate calls.
 - **Non-destructive.** Guarded upserts refresh matching modes and preserve Pedestrian
   records when a crash appears in both reports.
 - **Minimal dependencies.** SQL generation uses only Python's standard library. Only `requests`
@@ -117,18 +118,19 @@ Api/CrashDataPortalService/GetPublicPortalData
 roughly 26 MB of JSON total.
 
 **Workaround for development/testing:** If direct API calls are unavailable (network
-restrictions, API changes), the original text-paste / file-upload workflow still works.
-Paste or upload the raw response body copied from the browser DevTools Network tab.
+restrictions, API changes), save the raw response body from the browser DevTools Network tab as a
+file and send it to `POST /api/generate-sql` (§7). The UI has no upload; its **Debug: Fix Raw JSON**
+panel only formats a pasted response.
 
 ### Response Format
 
 The API returns a single-line JSON *string* whose contents are the JSON array of records.
-`fix_malformed_json()` unwraps it.
+`parse_malformed_json()` unwraps it, reading the same input as the older `fix_malformed_json()`.
 
 - **Current endpoint** (`Api/CrashDataPortalService`, `application/json`): encoded once —
   `"[{\"ColliRptNum\":\"3926011\", ...}]"`.
 - **Legacy endpoint and older saved samples** (e.g. `backend/seattle short.txt`): encoded
-  twice, as below. `fix_malformed_json()` handles both forms; the decoded records have the
+  twice, as below. Both functions handle both forms; the decoded records have the
   same 14 fields either way.
 
 Verified 2026-11-16: January 2025 data from the new endpoint matched the February 2026
@@ -222,9 +224,14 @@ during SQL generation.
 
 ### Future Extensibility
 
-CrashMap may expand to include motor vehicle crashes. The Mode selector is an open dropdown
-(not hardcoded to two values) so that `"Motor Vehicle"` or other modes can be added to the
-UI without a backend code change.
+CrashMap may expand to include motor vehicle crashes. A new mode in the UI needs these changes:
+
+- `MODES` in `frontend/src/lib/sql-export.ts`, which fills the Mode selector
+- `_WSDOT_RPT_NAME` in `backend/app.py`, which maps each mode to a WSDOT report;
+  `POST /api/fetch-and-generate-sql` rejects any mode that isn't in it
+- The `Unrecognized mode` message in `backend/app.py`, which names the accepted modes
+
+`POST /api/generate-sql` already accepts any single-line mode of up to 100 characters, because it doesn't call WSDOT.
 
 ---
 
@@ -235,8 +242,8 @@ UI without a backend code change.
 ```sql
 INSERT INTO crashdata (
   "ColliRptNum", "Jurisdiction", "StateOrProvinceName", "RegionName",
-  "CountyName", "CityName", "FullDate", "CrashDate", "FullTime",
-  "MostSevereInjuryType", "AgeGroup", "InvolvedPersons",
+  "CountyName", "CityName", "FullDate", "CrashDate",
+  "FullTime", "MostSevereInjuryType", "AgeGroup", "InvolvedPersons",
   "Latitude", "Longitude", "Mode"
 ) VALUES
   (...),
@@ -294,9 +301,9 @@ by the unit test `test_generate_sql_cross_report_duplicate_guarded_upsert`.
 
 ### Batching
 
-Large exports are split into batches of 500 rows per INSERT statement. This prevents hitting
-PostgreSQL's parameter limit and keeps individual statements manageable in logs and query plans.
-Batch size is configurable via the API.
+Large exports are split into batches of 500 rows per INSERT statement, which keeps each statement
+manageable. The API's `batch_size` accepts 1 to 5000. A `ColliRptNum` that is already in the current
+batch also starts a new INSERT (see above), so a batch can be smaller.
 
 ### String Escaping
 
@@ -306,8 +313,10 @@ driver is needed in the pipeline — the output is a plain text `.sql` file.
 Examples:
 
 - `O'Brien` → `'O''Brien'`
-- `""` (empty) → `NULL`
-- `'` (RegionName placeholder) → `NULL`
+- `""` (empty `AgeGroup`) → `NULL`; other empty strings stay `''`
+- `'` (`RegionName` or `CityName` placeholder) → `NULL`
+
+Numeric values must be real numbers within the column's range. A missing or `null` value becomes `NULL`; anything else rejects the request.
 
 ### CrashDate Derivation
 
@@ -337,20 +346,16 @@ or updated. **Do not include `"geom"` in INSERT statements** — doing so raises
 -- CrashMap Data Import
 -- Mode: Pedestrian
 -- Generated: 2026-02-24
--- Records: 7
+-- Records: 2
 
 INSERT INTO crashdata (
   "ColliRptNum", "Jurisdiction", "StateOrProvinceName", "RegionName",
-  "CountyName", "CityName", "FullDate", "CrashDate", "FullTime",
-  "MostSevereInjuryType", "AgeGroup", "InvolvedPersons",
+  "CountyName", "CityName", "FullDate", "CrashDate",
+  "FullTime", "MostSevereInjuryType", "AgeGroup", "InvolvedPersons",
   "Latitude", "Longitude", "Mode"
 ) VALUES
-  ('3838031', 'City Street', 'Washington', NULL, 'King', 'Seattle',
-   '2025-02-21T00:00:00', '2025-02-21', '11:06 AM', 'Suspected Minor Injury',
-   NULL, 4, 47.615677169795, -122.316864546986, 'Pedestrian'),
-  ('3887523', 'City Street', 'Washington', NULL, 'King', 'Seattle',
-   '2025-02-01T00:00:00', '2025-02-01', '1:20 AM', 'Died in Hospital',
-   NULL, 2, 47.668680009423, -122.376289485757, 'Pedestrian')
+  ('3838031', 'City Street', 'Washington', NULL, 'King', 'Seattle', '2025-02-21T00:00:00', '2025-02-21', '11:06 AM', 'Suspected Minor Injury', NULL, 4, 47.615677169795, -122.316864546986, 'Pedestrian'),
+  ('3887523', 'City Street', 'Washington', NULL, 'King', 'Seattle', '2025-02-01T00:00:00', '2025-02-01', '1:20 AM', 'Died in Hospital', NULL, 2, 47.668680009423, -122.376289485757, 'Pedestrian')
 ON CONFLICT ("ColliRptNum") DO UPDATE SET
   "ColliRptNum" = EXCLUDED."ColliRptNum",
   "Jurisdiction" = EXCLUDED."Jurisdiction",
@@ -404,12 +409,12 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 │  POST /api/fetch-and-generate-sql                        │
 │    1. Build WSDOT URL from mode + date range             │
 │    2. requests.get(wsdot_url) → raw response             │
-│    3. fix_malformed_json()  ← reused unchanged           │
-│    4. json.loads() → list of crash dicts                 │
+│    3. parse_malformed_json() → unwrap, check the limits  │
+│    4. Check for a list of crash dicts                    │
 │    5. generate_sql(records, mode, batch_size)            │
 │    6. Return .sql as file download                       │
 │                                                          │
-│  POST /api/generate-sql  (fallback: file/paste upload)   │
+│  POST /api/generate-sql  (fallback: file upload)         │
 │  POST /api/fix-json       (debug utility)                │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -431,7 +436,7 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | File | Role |
 |------|------|
 | `backend/app.py` | Flask app — JSON fixer + SQL generator + API endpoints |
-| `backend/test_json_fixer.py` | Unit tests for `fix_malformed_json()` and `generate_sql()` |
+| `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API, both modes) |
 | `backend/seattle short.txt` | Sample malformed JSON for testing |
 | `frontend/src/App.tsx` | Page layout: header, skip link and the three panels |
@@ -441,7 +446,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 | `frontend/src/components/ui/` | Components added from derailleur; don't edit here |
 | `frontend/src/hooks/use-sql-export.ts` | `useSqlExport`: runs one export at a time and keeps each outcome, newest first |
 | `frontend/src/lib/sql-export.ts` | The export's API call, file name, download and record count |
-| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
+| `frontend/src/lib/local-date.ts` | Today's local date, and the page-return events that refresh it |
+| `frontend/src/App.test.tsx`, `*.test.ts(x)` beside the form, hook and library, `frontend/src/test/setup.ts` | Frontend tests (Vitest) and their setup |
 | `backend/.python-version` | Pins the backend's Python version on Render |
 | `render.yaml` | Reference Render config (not applied by the live services; see below) |
 
@@ -477,7 +483,12 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 
 ## 7. API Reference
 
-### Existing: `POST /api/fix-json`
+### `GET /api`
+
+Health check. Returns 200 with a small JSON `message`. On Render it also returns `commit`, the
+commit the API is running (from `RENDER_GIT_COMMIT`), which the smoke test waits for.
+
+### `POST /api/fix-json`
 
 Retained for debugging raw JSON output.
 
@@ -493,11 +504,13 @@ Retained for debugging raw JSON output.
 { "fixed_json": "<pretty-printed JSON>", "message": "JSON successfully formatted" }
 ```
 
-**Response 400:** the body is empty, isn't valid JSON, is nested too deeply or isn't a JSON object, or `malformed_json` is missing, not a string or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+**Response 400:** the body is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or `malformed_json` is missing, not a string, over a JSON limit or can't be fixed. If `malformed_json` has a JSON syntax error, the message gives its position; every other 400 has fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 4 MB. This applies to every endpoint except `generate-sql`.
 
 **Response 415:** the `Content-Type` isn't JSON.
 
-### New: `POST /api/fetch-and-generate-sql` (primary)
+### `POST /api/fetch-and-generate-sql` (primary)
 
 Calls the WSDOT API from the backend — no file upload needed.
 
@@ -519,108 +532,59 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message naming a body that isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
 
-**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered) or `WSDOT returned an invalid response. Please retry or narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
+**Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
+
+**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` Exception text and upstream bodies are logged server-side, not returned.
 
 **Response 504:** WSDOT timed out; retry or narrow the date range.
 
-### New: `POST /api/generate-sql` (fallback — file/paste upload)
+### `POST /api/generate-sql` (fallback — file upload)
 
-For cases where direct API fetch is unavailable.
+For cases where direct API fetch is unavailable. The UI doesn't call it; use `curl` or a similar tool.
 
 **Request:** `multipart/form-data`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `file` | File (.txt) | Yes | Raw WSDOT response saved as file |
-| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value without a NUL |
+| `mode` | String | Yes | `"Pedestrian"`, `"Bicyclist"`, or any other single-line value of at most 100 characters without a NUL |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }`, or a message for an invalid `mode` (contains a newline or a NUL) or `batch_size`. A bad file gives `Failed to read file: expected UTF-8 text` or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is nested too deeply, holds an integer too long for Python or isn't a list gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `file`), or a message for an invalid `mode` (contains a newline or a NUL, or is over 100 characters) or `batch_size`. A number that isn't valid for its column gives `Invalid <field> in record <number>`. A bad file gives `Failed to read file: expected UTF-8 text` (a leading byte order mark is accepted) or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
+
+**Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
+
+**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
 
 ---
 
-## 8. Development Phases
+## 8. Development History
 
-Hours per week are TBD based on team availability. Phases are ordered by dependency;
-phases 1–3 must complete before 4–6.
+The original plan had phases for documentation, `generate_sql()`, the API, the frontend, large files,
+and testing. The main pieces are built, with these differences from the plan:
 
-### Phase 0 — Documentation
+- The backend fetches from WSDOT directly, so the UI has a date range instead of a file input
+- The Mode selector offers `Pedestrian` and `Bicyclist` only, with no free-text entry
+- `StateOrProvinceName` is always `'Washington'`; there is no State field
+- Uploads and WSDOT responses are read whole, not in chunks
 
-**Goal:** `ARCHITECTURE.md` and `TUTORIAL.md` complete and reviewed.
-
-- `ARCHITECTURE.md` (this file) — technical reference for developers
-- `TUTORIAL.md` — step-by-step operator guide for importing data
-
-### Phase 1 — Foundation & Field Mapping
-
-**Goal:** Working `generate_sql()` function with unit tests.
-
-- Audit `fix_malformed_json()` for large-file robustness (currently processes strings
-  in memory; no changes expected for files up to ~50MB)
-- Implement `generate_sql(records, mode, batch_size=500) → str` in `backend/app.py`
-- Implement field mapping: NULL coercion, `'` sanitization, string escaping, `CrashDate`
-  derivation (`"geom"` is a generated column — excluded from INSERT)
-- Add unit tests to `backend/test_json_fixer.py` covering:
-  - Basic mapping with sample data
-  - NULL coercion (empty string, `'` placeholder)
-  - String escaping (apostrophes in city/county names)
-  - Batch splitting
-  - Known-duplicate `ColliRptNum` across two imports
-
-### Phase 2 — Backend API
-
-**Goal:** Tested Flask endpoint returning a valid `.sql` file.
-
-- Implement `POST /api/generate-sql` in `backend/app.py`
-- Accept `multipart/form-data` file upload (replaces JSON body for this endpoint)
-- Return SQL as `Content-Disposition: attachment` response
-- Validate required `mode` field; return 400 if missing
-- Extend test suite
-
-### Phase 3 — Frontend Refactor
-
-**Goal:** Working end-to-end UI in local dev.
-
-- Replace textarea input with `<input type="file" accept=".txt">` in `form.component.tsx`
-- Add Mode selector (combobox or `<select>` with `Pedestrian`, `Bicyclist` as defaults;
-  allow free-text entry for future modes)
-- Add State field (pre-filled `Washington`, editable)
-- Wire file upload to `POST /api/generate-sql` via `FormData`
-- Add "Download .sql" button via Blob URL
-- Retain "Debug: View Fixed JSON" as a collapsible section (still calls `/api/fix-json`)
-
-### Phase 4 — Large File Handling
-
-**Goal:** Pipeline handles statewide WSDOT exports without timeout.
-
-- Profile with full county/statewide exports (estimated 10k–100k records)
-- If memory is a concern: stream file in chunks before parsing
-- Add progress indicator to frontend (indeterminate spinner during server processing)
-- Adjust Render service timeout if needed (default: 30s; may need 120s for large files)
-
-### Phase 5 — Testing & Hardening
-
-**Goal:** Production-ready pipeline deployed to Render.
-
-- End-to-end test with real WSDOT exports for both modes
-- Verify guarded upsert behavior with known-duplicate `ColliRptNum` values
-- Edge cases: `RegionName: "'"`, empty `AgeGroup`, extreme lat/long values
-- Deploy to Render, validate `.sql` downloads and CrashMap materialized view refresh
+The README changelog records what shipped and when. Remaining ideas are in `AGENTS.md` and the GitHub
+issues.
 
 ---
 
-## 9. Suggested Libraries and Tools
+## 9. Libraries and Tools
 
-### Backend (Python — one new pip dependency: `requests`)
+### Backend (Python)
 
 | Tool | Purpose | Notes |
 | --- | --- | --- |
-| `requests` | WSDOT API calls | Add to `backend/requirements.txt` |
-| `json` (stdlib) | JSON parsing | Already used in `fix_malformed_json()` |
+| `requests` | WSDOT API calls | Pinned in `backend/requirements.txt` |
+| `json` (stdlib) | JSON parsing | Used in `parse_malformed_json()` and `fix_malformed_json()` |
 | `io` / `werkzeug` | File upload handling (fallback) | Flask provides via `request.files` |
 | `datetime` (stdlib) | Date formatting | For header comment timestamps |
 
@@ -630,7 +594,7 @@ phases 1–3 must complete before 4–6.
 | --- | --- | --- |
 | `@tanstack/react-query` v5 | Server state, mutation lifecycle | `useMutation` for each POST; `useSqlExport` wraps the export's and keeps its outcomes |
 | `Blob` + `URL.createObjectURL` | SQL file download | `downloadFile` in `lib/sql-export.ts`, called by `useSqlExport` before it reads the record count |
-| React `useState` | UI-only state (mode, dates, debug toggle) | Used in `export-form.tsx` and `fix-json-panel.tsx` |
+| React `useState` | UI state (mode, dates, debug panel) and this visit's outcomes | Used in `export-form.tsx`, `fix-json-panel.tsx` and `use-sql-export.ts` |
 
 ### Operator Tools (external)
 
@@ -645,7 +609,7 @@ phases 1–3 must complete before 4–6.
 ## 10. Post-Import Runbook
 
 After executing the `.sql` file against CrashMap's Render database, run the following
-to make new records visible in the app. See `TUTORIAL.md` for the full step-by-step guide.
+so the app's filters include the new records. See `TUTORIAL.md` for the full step-by-step guide.
 
 ```sql
 -- Refresh both materialized views
@@ -672,14 +636,14 @@ views. They will not reflect new data until both views are refreshed.
 
 | Risk | Likelihood | Impact | Mitigation |
 |------|------------|--------|------------|
-| Large files cause Render request timeout | High | High | Chunked reads; raise Render service timeout to 120s; add progress indicator |
-| WSDOT export format adds or removes fields | Medium | High | Schema validation before SQL gen; log unknown fields as warnings |
-| `RegionName: "'"` data quality issue | High | Low | Normalize any value that is only whitespace or `'` → `NULL` |
-| SQL injection via crash data string values | Low | High | `''` escaping on all string values; never interpolate raw values via f-strings |
-| Operator runs bicyclist import before pedestrian | Medium | Medium | Warn prominently in TUTORIAL.md; consider a pipeline-level UI warning prompt |
-| Bad coordinates cause `"geom"` generation failure | Low | Medium | Validate lat/long ranges before generating SQL; skip records with `NULL` coordinates |
-| Mode selected incorrectly for uploaded file | Medium | High | Show record count and sample data in preview before download; require explicit confirmation |
-| Render DB PostGIS extension not enabled | Low | High | Verify once with `SELECT PostGIS_Version();`; document in TUTORIAL.md setup checklist |
+| Large date ranges time out | Medium | High | 120-second worker timeout on Render (§6); 504 message asks for a narrower range; the UI shows progress |
+| WSDOT export format adds or removes fields | Medium | High | Unknown fields are ignored and missing ones become `NULL`, with no warning; `backend/test_e2e.py` checks the live format when run by hand |
+| `RegionName: "'"` data quality issue | High | Low | A `'` placeholder in `RegionName` or `CityName` → `NULL` |
+| Quotes or bad numbers in crash data break the SQL | Low | High | Text columns are quoted, with `'` doubled, and numeric columns accept only numbers in range (§5). Look over the script before running it |
+| Operator runs bicyclist import before pedestrian | Medium | Low | The guarded upsert gives the same result in either order (§5) |
+| Missing or bad coordinates | Low | Medium | Missing ones are inserted as `NULL`; a value outside the valid range rejects the request |
+| Wrong mode selected | Medium | High | The result panel shows the mode and record count after the download, before the import; `TUTORIAL.md` covers fixing imported rows |
+| Render DB PostGIS extension not enabled | Low | High | Verify once with `SELECT PostGIS_Version();` |
 
 ---
 
@@ -705,8 +669,8 @@ CrashMap source: <https://github.com/nickmagruder/crashmap>
 
 ### Current `crashdata` Schema
 
-After initial preparation, the `crashdata` table contains exactly 16 columns plus the
-PostGIS generated column:
+After initial preparation, the `crashdata` table contains 16 columns: the 15 the
+pipeline inserts and the generated PostGIS column `"geom"`:
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -743,7 +707,9 @@ When replacing all data (e.g. re-importing a corrected backfill):
 TRUNCATE TABLE crashdata;
 ```
 
-Then re-run all import files (Pedestrian before Bicyclist for each year), refresh
+Then re-run all import files. Files the current pipeline generates can run in either order. The
+archived ones in `data/imported/` use `ON CONFLICT DO NOTHING`, so run Pedestrian before Bicyclist
+for each year. Then refresh
 materialized views, and run the Stage 5 validation checks in `TUTORIAL.md`.
 
 ### Prisma Schema Alignment

@@ -2,7 +2,7 @@
 """End-to-end integration tests: live WSDOT API calls for both modes.
 
 These tests make real HTTP requests to the WSDOT collision API and validate
-the full pipeline: API fetch → fix_malformed_json → generate_sql.
+the full pipeline: API fetch → parse_malformed_json → generate_sql.
 
 Run all e2e tests:
     pytest test_e2e.py -v
@@ -11,9 +11,8 @@ Run directly:
     python test_e2e.py
 """
 
-import json
 import requests
-from app import fix_malformed_json, generate_sql
+from app import generate_sql, parse_malformed_json
 
 # Narrow date window (one month) keeps response size small (~50–200 records/mode).
 START_DATE = "20250101"
@@ -49,8 +48,7 @@ def _fetch_records(mode):
     params = {**_WSDOT_PARAMS_BASE, "rptName": _WSDOT_RPT_NAME[mode]}
     resp = requests.get(_WSDOT_BASE_URL, params=params, timeout=60)
     resp.raise_for_status()
-    fixed = fix_malformed_json(resp.text)
-    return json.loads(fixed)
+    return parse_malformed_json(resp.text)
 
 
 # ---------------------------------------------------------------------------
