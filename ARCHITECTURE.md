@@ -485,7 +485,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 
 ### `GET /api`
 
-Health check. Returns 200 with a small JSON `message`.
+Health check. Returns 200 with a small JSON `message`. On Render it also returns `commit`, the
+commit the API is running (from `RENDER_GIT_COMMIT`), which the smoke test waits for.
 
 ### `POST /api/fix-json`
 

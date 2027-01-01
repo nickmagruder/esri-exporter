@@ -413,7 +413,12 @@ if FLASK_AVAILABLE:
 
     @app.route("/api", methods=["GET"])
     def home():
-        return jsonify({"message": "Welcome to the Python-React Starter Kit!"})
+        body = {"message": "Welcome to the Python-React Starter Kit!"}
+        # Render sets this; smoke.yml waits for it after a push.
+        commit = os.environ.get("RENDER_GIT_COMMIT")
+        if commit:
+            body["commit"] = commit
+        return jsonify(body)
 
     @app.route("/api/fix-json", methods=["POST"])
     def fix_json():

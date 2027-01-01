@@ -1113,3 +1113,15 @@ if __name__ == "__main__":
             failed += 1
 
     print(f"\n{passed} passed, {failed} failed")
+
+
+@pytest.mark.parametrize("value", [None, "", "0123456789abcdef0123456789abcdef01234567"])
+def test_api_reports_its_commit_only_when_render_sets_it(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    else:
+        monkeypatch.setenv("RENDER_GIT_COMMIT", value)
+    result = app.test_client().get("/api")
+    assert result.status_code == 200
+    assert result.get_json().get("commit") == (value or None)
+    assert ("commit" in result.get_json()) == bool(value)
