@@ -65,3 +65,18 @@ test('a picked End Date is kept after midnight', async () => {
   await submit(user);
   expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ endDate: '2026-03-09' }));
 });
+
+// A screen reader reads an alert when it appears, so a repeated error needs a new element.
+test('pressing again with the same bad dates puts the date error up afresh', async () => {
+  const { user, endDate } = renderForm();
+  fireEvent.change(endDate, { target: { value: '2025-12-31' } });
+  await submit(user);
+  const first = screen.getByRole('alert');
+
+  await submit(user);
+
+  const second = screen.getByRole('alert');
+  expect(second).not.toBe(first);
+  expect(second).toHaveTextContent('Start date must be before end date.');
+  expect(onSubmit).not.toHaveBeenCalled();
+});

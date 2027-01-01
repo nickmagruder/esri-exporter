@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -26,7 +27,9 @@ export function ExportForm({
     e.preventDefault();
     // The button stays focusable while an export runs, so ignore presses here.
     if (isPending) return;
-    setDateError('');
+    // Take the old error off the page now: batched with the same message below, nothing
+    // would change, and a screen reader wouldn't read it again.
+    flushSync(() => setDateError(''));
     // Read the clock again: the tab may have stayed open past midnight.
     const endDate = pickedEndDate ?? localDate();
     if (startDate > endDate) {
