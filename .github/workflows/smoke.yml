@@ -8,7 +8,7 @@ name: smoke
 #
 # The daily run covers deploys that no push event announces: a merge made by
 # GITHUB_TOKEN (dependabot-auto-merge.yml) starts no workflow runs. It stays red
-# while the site doesn't serve main's build, for example after a rollback.
+# while the site doesn't serve main's build and backend, for example after a rollback.
 #
 # Run it by hand (`workflow_dispatch`) after a dashboard deploy or rollback: it
 # tests whatever is live, without waiting for a build.
@@ -43,13 +43,15 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     # Not in forks, whose pushes don't deploy this site.
     if: github.repository == 'nickmagruder/esri-exporter'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The wait step compares backend/ with the commit the API is running.
+          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -64,16 +66,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      # The API reports no version, so nothing shows when its deploy is done.
-      # Five minutes is an estimate. A slower or failed API deploy is tested on
-      # its old build and passes, even when the static site is already new.
-      - name: Give the API deploy time to finish
-        if: github.event_name == 'push'
-        run: sleep 300
-
-      # The same source gives the same asset names, so this commit's build
-      # shows whether the static site is serving it yet.
-      - name: Wait for the static site to serve this commit
+      # The API names its commit, which must have this commit's backend/ (Render
+      # may not redeploy it for other changes). The same source gives the same
+      # asset names, so this commit's build shows what the static site serves.
+      - name: Wait for the API and the static site to serve this commit
         if: github.event_name == 'push' || github.event_name == 'schedule'
         run: |
           npm --prefix frontend ci

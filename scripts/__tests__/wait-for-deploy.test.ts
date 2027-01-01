@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchIndex, isSameBuild, waitForDeploy, type Fetch } from '../wait-for-deploy-rules.ts'
+import {
+  fetchApiCommit,
+  fetchIndex,
+  isSameBuild,
+  waitForApi,
+  waitForDeploy,
+  type Fetch,
+} from '../wait-for-deploy-rules.ts'
 
 const page = (hash: string) => `<script src="/assets/index-${hash}.js"></script>\n`
 
@@ -66,5 +73,76 @@ describe('fetchIndex', () => {
   it('throws on an HTTP error', async () => {
     const fetchFn: Fetch = async () => new Response('', { status: 503 })
     await expect(fetchIndex(fetchFn, 'https://site.test')).rejects.toThrow('HTTP 503')
+  })
+})
+
+const OLD = 'a'.repeat(40)
+const NEW = 'b'.repeat(40)
+
+describe('waitForApi', () => {
+  async function runApi(commits: (string | null | Error)[], same: string[]) {
+    let time = 0
+    let poll = 0
+    const log = vi.fn<(message: string) => void>()
+    const result = await waitForApi({
+      timeoutMs: 30_000,
+      intervalMs: 15_000,
+      getCommit: async () => {
+        const commit = commits[Math.min(poll++, commits.length - 1)]
+        if (commit instanceof Error) throw commit
+        return commit
+      },
+      hasSameBackend: (commit) => same.includes(commit),
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms
+      },
+      log,
+    })
+    return { result, polls: poll, log }
+  }
+
+  it('passes at once on an older commit with the same backend', async () => {
+    expect(await runApi([OLD], [OLD])).toMatchObject({ result: { live: true }, polls: 1 })
+  })
+
+  it('polls through an error and a different backend until the new one is live', async () => {
+    const { result, polls } = await runApi([new Error('HTTP 502'), OLD, NEW], [NEW])
+    expect(result).toEqual({ live: true })
+    expect(polls).toBe(3)
+  })
+
+  it('gives up when the API never names a commit', async () => {
+    expect((await runApi([null], [])).result).toEqual({ live: false, lastSeen: 'no commit' })
+  })
+
+  it('gives up when the backend stays different', async () => {
+    expect((await runApi([OLD], [NEW])).result).toEqual({
+      live: false,
+      lastSeen: `commit ${OLD}, with a different backend`,
+    })
+  })
+})
+
+describe('fetchApiCommit', () => {
+  const answer = (body: string, status = 200): Fetch =>
+    vi.fn<Fetch>(async () => new Response(body, { status }))
+
+  it('reads the commit from /api', async () => {
+    const fetchFn = answer(JSON.stringify({ commit: NEW }))
+    expect(await fetchApiCommit(fetchFn, 'https://site.test')).toBe(NEW)
+    expect(fetchFn).toHaveBeenCalledWith('https://site.test/api', expect.anything())
+  })
+
+  it.each([{}, { commit: 'HEAD' }, { commit: '--output=x' }, { commit: 5 }])(
+    'takes no commit from %j',
+    async (body) => {
+      expect(await fetchApiCommit(answer(JSON.stringify(body)), 'https://site.test')).toBeNull()
+    }
+  )
+
+  it('throws on an HTTP error or a page that is not JSON', async () => {
+    await expect(fetchApiCommit(answer('', 503), 'https://site.test')).rejects.toThrow('HTTP 503')
+    await expect(fetchApiCommit(answer('<html>'), 'https://site.test')).rejects.toThrow()
   })
 })
