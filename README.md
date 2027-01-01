@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.16
+**Version:** 1.1.17
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -47,7 +47,7 @@ dropdowns list any new counties, cities and years.
 ## Prerequisites
 
 - **Python** 3.14 (Render runs the version in `backend/.python-version`)
-- **Node.js** 24 (`.nvmrc`) and npm
+- **Node.js** 24 (`.nvmrc`), 24.15.0 or newer for the frontend, and npm
 
 ---
 
@@ -138,6 +138,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2027-01-01 — Frontend Node requirement
+
+- `frontend/package.json` now asks for Node 24.15.0 or newer on the 24 line, which jsdom 31.3.0
+  (the frontend tests) requires
+- Removed the test setup's `matchMedia` stand-in: jsdom has it now, so the comment there was out of date
+- Bumped version to 1.1.17.
 
 ### 2026-12-31 — Smoke test waits for the API deploy
 

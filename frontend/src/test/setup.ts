@@ -8,10 +8,3 @@ afterEach(cleanup);
 // Browser APIs that jsdom doesn't have.
 URL.createObjectURL = () => 'blob:sql-file';
 URL.revokeObjectURL = () => {};
-
-const mediaQueryList: Partial<MediaQueryList> = {
-  matches: false,
-  addEventListener: () => {},
-  removeEventListener: () => {},
-};
-window.matchMedia = () => mediaQueryList as MediaQueryList;

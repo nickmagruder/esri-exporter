@@ -3,7 +3,7 @@
 The CrashMap Data Pipeline's web app: React 19, TypeScript, Vite, Tailwind CSS 4 and TanStack Query,
 with components from [derailleur](https://github.com/nickmagruder/derailleur).
 
-Needs Node 24. From this folder:
+Needs Node 24.15.0 or newer on the 24 line. From this folder:
 
 | Command | What it does |
 | --- | --- |
