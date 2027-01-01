@@ -141,8 +141,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
 ### 2026-12-31 — Repeat the date error
 
-- Pressing the export button again with the same bad dates now puts the date error up afresh, so a
-  screen reader reads it again; before, the second press was silent
+- Pressing the export button again with the same bad dates now puts the date error up afresh, for
+  a screen reader to read again (not yet rechecked with NVDA); before, the second press was silent
+- Start Date's default year is read when the form opens, from the same clock as End Date; the tests
+  that set a 2026 date no longer fail once the real year is 2027
 - Bumped version to 1.1.15.
 
 ### 2026-12-31 — Restore MIT notices on copied components

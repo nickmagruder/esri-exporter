@@ -7,8 +7,6 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { localDate, onReturnToPage } from '@/lib/local-date';
 import { MODES, type ExportRequest, type Mode } from '@/lib/sql-export';
 
-const startOfYear = `${new Date().getFullYear()}-01-01`;
-
 export function ExportForm({
   onSubmit,
   isPending,
@@ -17,7 +15,7 @@ export function ExportForm({
   isPending: boolean;
 }) {
   const [mode, setMode] = useState<Mode>('Pedestrian');
-  const [startDate, setStartDate] = useState(startOfYear);
+  const [startDate, setStartDate] = useState(() => `${localDate().slice(0, 4)}-01-01`);
   const today = useSyncExternalStore(onReturnToPage, localDate);
   // Null until someone edits End Date; until then it follows today's date.
   const [pickedEndDate, setPickedEndDate] = useState<string | null>(null);
