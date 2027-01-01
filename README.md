@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.14
+**Version:** 1.1.15
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2026-12-31 — Repeat the date error
+
+- Pressing the export button again with the same bad dates now puts the date error up afresh, for
+  a screen reader to read again (not yet rechecked with NVDA); before, the second press was silent
+- Start Date's default year is read when the form opens, from the same clock as End Date; the tests
+  that set a 2026 date no longer fail once the real year is 2027
+- Bumped version to 1.1.15.
 
 ### 2026-12-31 — Restore MIT notices on copied components
 
