@@ -234,7 +234,7 @@ def generate_sql(records, mode, batch_size=500):
 
     Raises:
         InvalidRecordError: If a numeric field isn't a number within its column's range, or a text field has a NUL
-            or an unpaired surrogate.
+            an unpaired surrogate, a list or an object.
     """
 
     def sql_str(value):
@@ -275,10 +275,11 @@ def generate_sql(records, mode, batch_size=500):
             return "NULL"
 
     def row_values(number, rec):
-        # PostgreSQL text can't hold a NUL, and an unpaired surrogate can't be written as UTF-8.
+        # A text column holds one value. PostgreSQL text can't hold a NUL, and an unpaired
+        # surrogate can't be written as UTF-8.
         for field in _TEXT_FIELDS:
             value = rec.get(field)
-            if value is not None and _UNSTORABLE_TEXT.search(str(value)):
+            if value is not None and (isinstance(value, (list, dict)) or _UNSTORABLE_TEXT.search(str(value))):
                 raise InvalidRecordError(field, number)
         involved_persons = sql_num(rec, number, "InvolvedPersons", 0, 32767, (int,))
         lat = sql_num(rec, number, "Latitude", -90, 90)
@@ -343,6 +344,9 @@ def generate_sql(records, mode, batch_size=500):
     batch_keys = set()
     for number, rec in enumerate(records, 1):
         key = rec.get("ColliRptNum")
+        # A list or object can't go in the set of keys, and this runs before row_values() sees it.
+        if isinstance(key, (list, dict)):
+            raise InvalidRecordError("ColliRptNum", number)
         if batch and (len(batch) >= batch_size or key in batch_keys):
             batches.append(batch)
             batch = []
@@ -382,7 +386,8 @@ _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX
 # WSDOT's tool goes back 10 years; with the current year that is 11.
 MAX_RANGE_YEARS = 11
 MAX_WSDOT_MB = MAX_UPLOAD_MB
-# Under gunicorn's --timeout 120, which kills the worker for a request that runs longer.
+# Under gunicorn's --timeout 120, which kills the worker for a request that runs longer. A read that
+# goes quiet near the deadline can still run into that, as requests allows it 60 seconds.
 WSDOT_DEADLINE_SECONDS = 100
 
 

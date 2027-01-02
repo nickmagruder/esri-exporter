@@ -141,7 +141,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | File | Purpose |
 | --- | --- |
 | `backend/app.py` | Flask app — `parse_malformed_json()`, `fix_malformed_json()`, `generate_sql()` + API endpoints |
-| `backend/requirements.txt` | Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) |
+| `backend/requirements.txt` | Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests, urllib3) |
 | `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
@@ -206,7 +206,7 @@ Response 400: { "error": "Invalid mode: must be 100 characters or fewer" }
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }   (a leading byte order mark is accepted)
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
-Response 400: { "error": "Invalid <field> in record <number>" }   (a bad number, or a NUL or unpaired surrogate in a text value)
+Response 400: { "error": "Invalid <field> in record <number>" }   (a bad number, or a NUL, unpaired surrogate, list or object in a text value)
 Response 413: { "error": "Request is too large" }   (over 16 MB)
 ```
 

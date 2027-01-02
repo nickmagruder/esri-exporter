@@ -585,6 +585,7 @@ issues.
 | Tool | Purpose | Notes |
 | --- | --- | --- |
 | `requests` | WSDOT API calls | Pinned in `backend/requirements.txt` |
+| `urllib3` | Reading the WSDOT response as it arrives | Pinned in `backend/requirements.txt` |
 | `json` (stdlib) | JSON parsing | Used in `parse_malformed_json()` and `fix_malformed_json()` |
 | `io` / `werkzeug` | File upload handling (fallback) | Flask provides via `request.files` |
 | `datetime` (stdlib) | Date formatting | For header comment timestamps |

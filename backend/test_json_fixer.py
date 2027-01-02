@@ -1022,7 +1022,7 @@ def test_too_many_values_are_rejected():
 
 
 @pytest.mark.parametrize("field", ["ColliRptNum", "Jurisdiction", "CityName", "FullDate", "AgeGroup"])
-@pytest.mark.parametrize("value", ["a\0b", "a\ud800b"], ids=["null", "surrogate"])
+@pytest.mark.parametrize("value", ["a\0b", "a\ud800b", ["x"], {}], ids=["null", "surrogate", "list", "object"])
 def test_upload_rejects_unstorable_text(field, value):
     records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: value}]
     result = _post_upload(content=json.dumps(records).encode())
