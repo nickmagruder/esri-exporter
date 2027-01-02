@@ -75,7 +75,7 @@ Response size: ~1.1 MB per year of statewide data per mode. The initial backfill
 The WSDOT API response is a single-line JSON string containing the record array. The current
 endpoint encodes it once. The legacy endpoint and the saved samples encode it twice, with excessive
 quote escaping. Both SQL endpoints unwrap it with `parse_malformed_json()` in `backend/app.py`,
-which returns the records and refuses JSON over 10 levels deep or 100,000 lists and objects. The older
+which returns the records and refuses JSON over 10 levels deep, 100,000 lists and objects or 1,000,000 values. The older
 `fix_malformed_json()` reads the same input but returns indented text; only `/api/fix-json` uses it.
 
 ### SQL Output Strategy
@@ -188,7 +188,7 @@ Health check: 200 with a small JSON `message`, plus the running `commit` on Rend
 ```
 
 Returns `{ "fixed_json": "<pretty JSON>", "message": "JSON successfully formatted" }`.
-Invalid JSON, JSON over 10 levels deep or 100,000 lists and objects, an empty body and valid JSON that isn't an object
+Invalid JSON, JSON over 10 levels deep, 100,000 lists and objects or 1,000,000 values, an empty body and valid JSON that isn't an object
 return 400; a request over 4 MB returns 413; a `Content-Type` that isn't JSON returns 415.
 
 ### `POST /api/generate-sql` (implemented)
@@ -206,8 +206,9 @@ Response 400: { "error": "Invalid mode: must be 100 characters or fewer" }
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }   (a leading byte order mark is accepted)
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
-Response 400: { "error": "Invalid <field> in record <number>" }   (a value that isn't a valid number for its column)
+Response 400: { "error": "Invalid <field> in record <number>" }   (a bad number, or a NUL in a text value)
 Response 413: { "error": "Request is too large" }   (over 16 MB)
+Response 503: { "error": "The server is busy. Please retry in a minute." }   (every POST endpoint; two already running)
 ```
 
 ### `POST /api/fetch-and-generate-sql` (implemented)
@@ -216,7 +217,7 @@ Response 413: { "error": "Request is too large" }   (over 16 MB)
 Request:  application/json
   mode:          "Pedestrian" | "Bicyclist"
   start_date:    "YYYYMMDD"
-  end_date:      "YYYYMMDD" (not before start_date)
+  end_date:      "YYYYMMDD" (not before start_date, at most 11 years)
   batch_size:    500 (optional, 1 to 5000)
 
 Response 200: Content-Disposition: attachment — .sql file download
@@ -226,12 +227,15 @@ Response 400: { "error": "Request body must be a JSON object" }
 Response 400: { "error": "Unrecognized mode: <mode>" }
 Response 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: <what was expected>" }
 Response 400: { "error": "start_date must not be after end_date" }
-Response 400: { "error": "JSON is over the limit of 10 levels or 100000 lists and objects" }
+Response 400: { "error": "Date range must be 11 years or less" }
+Response 400: { "error": "JSON is over the limit of 10 levels, 100000 lists and objects or 1000000 values" }
 Response 413: { "error": "Request is too large" }   (over 4 MB)
 Response 415: { "error": "Content-Type must be application/json" }
 Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry." }   (no suffix without a response)
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 502: { "error": "Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out." }
+Response 502: { "error": "WSDOT response is too large. Narrow the date range." }   (over 16 MB)
+Response 503: { "error": "The server is busy. Please retry in a minute." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 ```
 
@@ -245,7 +249,7 @@ cd backend
 python -m venv venv
 source venv/bin/activate    # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-python app.py               # http://localhost:5000
+python app.py               # http://localhost:5000 (FLASK_DEBUG=true for reload and debugger)
 
 # Frontend (new terminal)
 cd frontend
@@ -314,7 +318,8 @@ It tests the live site; set `SMOKE_URL` for another one. `smoke.yml` runs it aft
   - Backend Python: `backend/.python-version`
   - Frontend Node: dashboard env var `NODE_VERSION=24`
 - Set the backend dashboard Start Command to `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`;
-  the reference `render.yaml` does not update the live service.
+  the reference `render.yaml` does not update the live service. Gunicorn also reads
+  `backend/gunicorn.conf.py` (threaded workers), which needs no dashboard change.
 - Static site build command (dashboard): `npm install && npm run build`; publish dir `dist`. The
   `/api/*` → backend rewrite is a **dashboard** rule.
 - The backend root `/` returns 404 (only `/api/...` routes exist). Render's deploy-time probe

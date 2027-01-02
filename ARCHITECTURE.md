@@ -467,11 +467,10 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
   - Node: `NODE_VERSION=24`, set in the static site's dashboard environment
 - Static site build command: `npm install && npm run build`; publish directory `dist`.
 - Set the backend's **Start Command** in the Render dashboard to
-  `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`. The 120-second worker timeout
-  leaves room for the WSDOT request's 60-second timeout and SQL generation; changing
-  `render.yaml` alone does not update the live service. The `requests` timeout applies per connect
-  and per read, not to total elapsed time, so a very slowly streaming response could still hit the
-  120-second worker kill and return a bare HTML 500.
+  `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`; changing `render.yaml` alone does not
+  update the live service. Gunicorn also reads `backend/gunicorn.conf.py` (threaded workers), which
+  needs no dashboard change. The fetch endpoint gives WSDOT 60 seconds per connect and read and
+  100 seconds in all, checked between chunks.
 - The app calls the API through a **dashboard rewrite** on the static site: `/api/*` →
   `https://esri-exporter.onrender.com/api/*`. In local dev, Vite's proxy does the same.
 - The API has no route at `/`, so the backend root URL returns 404. That's expected; use `GET /api`
@@ -520,7 +519,7 @@ Calls the WSDOT API from the backend — no file upload needed.
 |-------|------|----------|-------------|
 | `mode` | String | Yes | `"Pedestrian"` or `"Bicyclist"` |
 | `start_date` | String | Yes | `YYYYMMDD` — e.g. `"20250101"` |
-| `end_date` | String | Yes | `YYYYMMDD` — e.g. `"20251231"` |
+| `end_date` | String | Yes | `YYYYMMDD` — e.g. `"20251231"`; at most 11 years after `start_date` |
 | `batch_size` | Integer | No | Rows per INSERT, 1 to 5000 (default: 500) |
 
 **Response 200:**
@@ -532,11 +531,13 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 <SQL file content>
 ```
 
-**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end) or `batch_size`.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `start_date`, `end_date`), or a message naming a body that is empty, isn't valid JSON, is over a JSON limit (below) or isn't a JSON object, or an invalid `mode` (not a string, or `Unrecognized mode: <mode>`), `start_date`, `end_date` (each a real `YYYYMMDD` date, start not after end, at most 11 years) or `batch_size`.
 
 **Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
 
-**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` Exception text and upstream bodies are logged server-side, not returned.
+**Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` A response over 16 MB returns `WSDOT response is too large. Narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
+
+**Response 503:** `The server is busy. Please retry in a minute.` Each POST endpoint returns it while two POST requests are already running.
 
 **Response 504:** WSDOT timed out; retry or narrow the date range.
 
@@ -558,7 +559,7 @@ For cases where direct API fetch is unavailable. The UI doesn't call it; use `cu
 
 **Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
 
-**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
+**JSON limits:** crash data may be nested 10 levels deep and hold 100,000 lists and objects and 1,000,000 values (counted by their commas) in total. The same limits apply to the JSON body of a request, whose own outer object counts as a level but not toward the total. WSDOT's records use 2 levels and one object each. Past a limit, a request returns 400, and a response from WSDOT returns 502.
 
 ---
 
