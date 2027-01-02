@@ -706,7 +706,7 @@ def test_upload_accepts_utf8_with_or_without_bom(encoding):
 
 def _nested(levels):
     """JSON text with this many levels: a list holding one record whose value is nested lists."""
-    return '[{"CityName": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"
+    return '[{"Extra": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"
 
 
 TOO_DEEP = pytest.mark.parametrize(
