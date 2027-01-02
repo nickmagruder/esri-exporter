@@ -1,5 +1,5 @@
 # Gunicorn reads this file from its working directory (backend/), so it applies without a change to
 # the Render start command. Flags on that command still win.
-# Threads keep one slow export from blocking every other request (see MAX_CONCURRENT_REQUESTS).
-worker_class = "gthread"
-threads = 4
+# Two workers, so one export doesn't hold up every other request. They stay the default sync
+# workers, which --timeout kills when a request or a stalled client runs too long.
+workers = 2

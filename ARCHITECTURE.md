@@ -348,6 +348,8 @@ or updated. **Do not include `"geom"` in INSERT statements** — doing so raises
 -- Generated: 2026-02-24
 -- Records: 2
 
+SET standard_conforming_strings = on;
+
 INSERT INTO crashdata (
   "ColliRptNum", "Jurisdiction", "StateOrProvinceName", "RegionName",
   "CountyName", "CityName", "FullDate", "CrashDate",
@@ -468,9 +470,9 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
 - Static site build command: `npm install && npm run build`; publish directory `dist`.
 - Set the backend's **Start Command** in the Render dashboard to
   `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`; changing `render.yaml` alone does not
-  update the live service. Gunicorn also reads `backend/gunicorn.conf.py` (threaded workers), which
+  update the live service. Gunicorn also reads `backend/gunicorn.conf.py` (two sync workers), which
   needs no dashboard change. The fetch endpoint gives WSDOT 60 seconds per connect and read and
-  100 seconds in all, checked between chunks.
+  100 seconds in all, checked as the response arrives.
 - The app calls the API through a **dashboard rewrite** on the static site: `/api/*` →
   `https://esri-exporter.onrender.com/api/*`. In local dev, Vite's proxy does the same.
 - The API has no route at `/`, so the backend root URL returns 404. That's expected; use `GET /api`
@@ -536,8 +538,6 @@ Content-Disposition: attachment; filename="crashmap_import_pedestrian_20260224.s
 **Response 415:** `{ "error": "Content-Type must be application/json" }`, when the `Content-Type` isn't JSON.
 
 **Response 502:** `WSDOT API request failed (HTTP <status>). Please retry.` (no status when WSDOT never answered), `WSDOT returned an invalid response. Please retry or narrow the date range.` or `Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out.` A response over 16 MB returns `WSDOT response is too large. Narrow the date range.` Exception text and upstream bodies are logged server-side, not returned.
-
-**Response 503:** `The server is busy. Please retry in a minute.` Each POST endpoint returns it while two POST requests are already running.
 
 **Response 504:** WSDOT timed out; retry or narrow the date range.
 

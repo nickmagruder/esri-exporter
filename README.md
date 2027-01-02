@@ -141,11 +141,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 
 ### 2027-01-02 — Backend limits and input handling
 
-- `POST /api/fetch-and-generate-sql` accepts a date range of at most 11 years, stops reading a WSDOT
-  response over 16 MB or after 100 seconds, and answers 503 while two other exports are running (as
-  do the other POST endpoints)
-- `backend/gunicorn.conf.py` runs the API with threads, so `GET /api` answers during an export
-- Both SQL endpoints reject a NUL character in a text value, and the script now sets
+- `POST /api/fetch-and-generate-sql` accepts a date range of at most 11 years and stops reading a WSDOT
+  response over 16 MB or after 100 seconds
+- `backend/gunicorn.conf.py` runs two API workers, so one export doesn't hold up other requests
+- Both SQL endpoints reject a NUL character or unpaired surrogate in a text value, and the script now sets
   `standard_conforming_strings` before its inserts
 - JSON with more than 1,000,000 values is rejected
 - `python app.py` starts with Flask's debugger off unless `FLASK_DEBUG=true`

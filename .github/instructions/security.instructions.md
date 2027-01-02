@@ -10,7 +10,8 @@ change here as a possible security regression.
 
 - **SQL generation:** values reach the script only through `sql_str`
   (single quotes doubled), `sql_num` or the mapping helpers built on them. The script sets
-  `standard_conforming_strings`, and text values with a NUL are rejected.
+  `standard_conforming_strings`, and text values with a NUL or an unpaired surrogate are
+  rejected.
   `sql_num` accepts only numbers within the column's range.
   A new column or code path that formats a value straight into SQL is an
   injection bug, even though the source is WSDOT: the script runs with
@@ -23,7 +24,8 @@ change here as a possible security regression.
   `sql_filename` slug.
 - **Outbound requests:** only the WSDOT endpoint, always with a timeout, a size cap and a
   total deadline; no user-controlled URL (no server-side request forgery).
-- **Resource limits:** POST endpoints go through `limit_concurrency`.
+- **Resource limits:** keep gunicorn's sync workers (`backend/gunicorn.conf.py`): its `--timeout`
+  is what ends a request from a stalled client.
 - **Errors:** error responses don't echo stack traces or environment
   details; production runs under gunicorn with Flask debug off.
 - **Secrets:** none belong in this repo. The pipeline never connects to a

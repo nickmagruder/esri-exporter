@@ -8,11 +8,15 @@ Or directly:
     python test_json_fixer.py
 """
 
+import gzip
 import io
 import os
 import json
 import re
 import runpy
+import socket
+import threading
+import time
 from unittest.mock import Mock, patch
 
 import pytest
@@ -22,9 +26,9 @@ from werkzeug.test import encode_multipart
 from app import (
     MAX_JSON_CONTAINERS,
     MAX_JSON_DEPTH,
-    MAX_CONCURRENT_REQUESTS,
     MAX_JSON_VALUES,
     InvalidRecordError,
+    _read_wsdot_text,
     app,
     fix_malformed_json,
     generate_sql,
@@ -95,7 +99,7 @@ def test_json_fixer():
 
 def _wsdot(text):
     """A streamed WSDOT response with this body."""
-    return Mock(status_code=200, encoding="utf-8", iter_content=Mock(return_value=[text.encode()]))
+    return Mock(status_code=200, encoding="utf-8", raw=Mock(read1=Mock(side_effect=[text.encode(), b""])))
 
 
 def test_generate_sql_basic_mapping():
@@ -967,7 +971,14 @@ def test_fetch_reports_missing_dates(field, value):
     mock_get.assert_not_called()
 
 
-@pytest.mark.parametrize("start, end, status", [("20150101", "20251231", 200), ("20150101", "20270101", 400), ("00010101", "99991231", 400)])
+@pytest.mark.parametrize("start, end, status", [
+    ("20150101", "20251231", 200),
+    ("20150101", "20260101", 200),
+    ("20150101", "20260102", 400),
+    ("20160229", "20270228", 200),
+    ("20160229", "20270301", 400),
+    ("00010101", "99991231", 400),
+])
 def test_fetch_limits_the_date_range(start, end, status):
     result, mock_get = _post_fetch(start_date=start, end_date=end)
     assert result.status_code == status
@@ -978,7 +989,8 @@ def test_fetch_limits_the_date_range(start, end, status):
 
 def test_fetch_stops_reading_a_response_over_the_size_limit():
     response = _wsdot("")
-    response.iter_content.return_value = iter([b" " * 1_000_000] * 20)
+    chunks = iter([b" " * 1_000_000] * 20)
+    response.raw.read1 = Mock(side_effect=chunks)
     with patch("app.requests.get", return_value=response) as mock_get:
         result = app.test_client().post(
             "/api/fetch-and-generate-sql",
@@ -987,7 +999,7 @@ def test_fetch_stops_reading_a_response_over_the_size_limit():
     assert result.status_code == 502
     assert result.json == {"error": "WSDOT response is too large. Narrow the date range."}
     assert mock_get.call_args.kwargs["stream"] is True
-    assert len(list(response.iter_content.return_value)) == 3
+    assert len(list(chunks)) == 3
     response.close.assert_called_once()
 
 
@@ -1003,32 +1015,6 @@ def test_fetch_stops_reading_after_the_deadline():
     response.close.assert_called_once()
 
 
-@pytest.mark.parametrize("path", ["/api/fix-json", "/api/generate-sql", "/api/fetch-and-generate-sql"])
-def test_post_endpoints_answer_busy_when_all_slots_are_taken(path):
-    import app as module
-
-    taken = [module._request_slots.acquire(blocking=False) for _ in range(MAX_CONCURRENT_REQUESTS)]
-    try:
-        assert all(taken)
-        result = app.test_client().post(path, json={})
-        assert result.status_code == 503
-        assert result.json == {"error": "The server is busy. Please retry in a minute."}
-        assert app.test_client().get("/api").status_code == 200
-    finally:
-        for _ in taken:
-            module._request_slots.release()
-
-
-def test_a_failed_request_gives_its_slot_back():
-    for _ in range(MAX_CONCURRENT_REQUESTS + 1):
-        with patch("app.requests.get", side_effect=RuntimeError):
-            result = app.test_client().post(
-                "/api/fetch-and-generate-sql",
-                json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
-            )
-        assert result.status_code == 500
-
-
 def test_too_many_values_are_rejected():
     text = "[[" + "1," * (MAX_JSON_VALUES + 1) + "1]]"
     with pytest.raises(ValueError, match="1000000 values"):
@@ -1036,8 +1022,9 @@ def test_too_many_values_are_rejected():
 
 
 @pytest.mark.parametrize("field", ["ColliRptNum", "Jurisdiction", "CityName", "FullDate", "AgeGroup"])
-def test_upload_rejects_a_null_character_in_text(field):
-    records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: "a\0b"}]
+@pytest.mark.parametrize("value", ["a\0b", "a\ud800b"], ids=["null", "surrogate"])
+def test_upload_rejects_unstorable_text(field, value):
+    records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: value}]
     result = _post_upload(content=json.dumps(records).encode())
     assert result.status_code == 400
     assert result.json == {"error": f"Invalid {field} in record 2"}
@@ -1049,10 +1036,55 @@ def test_sql_sets_how_backslashes_are_read_before_inserting():
     assert "'a\\'" in sql
 
 
-def test_gunicorn_runs_more_threads_than_request_slots():
+def test_gunicorn_runs_two_sync_workers():
     config = runpy.run_path(os.path.join(os.path.dirname(__file__), "gunicorn.conf.py"))
-    assert config["worker_class"] == "gthread"
-    assert config["threads"] > MAX_CONCURRENT_REQUESTS
+    assert config["workers"] == 2
+    assert "worker_class" not in config
+
+
+def _serve_once(headers, pieces, pause):
+    """Answer one HTTP request on localhost, sending the body a piece at a time; returns the URL."""
+    server = socket.create_server(("127.0.0.1", 0))
+    server.settimeout(10)
+
+    def serve():
+        with server, server.accept()[0] as client:
+            client.recv(65536)
+            try:
+                client.sendall(f"HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n".encode())
+                for piece in pieces:
+                    client.sendall(piece)
+                    time.sleep(pause)
+            except OSError:
+                pass  # The reader gave up.
+
+    threading.Thread(target=serve, daemon=True).start()
+    return f"http://127.0.0.1:{server.getsockname()[1]}/"
+
+
+def test_deadline_applies_to_a_slowly_trickled_response():
+    url = _serve_once("Content-Length: 100\r\n", [b" "] * 100, 0.1)
+    started = time.monotonic()
+    with requests.get(url, timeout=5, stream=True) as response:
+        with pytest.raises(requests.exceptions.Timeout):
+            _read_wsdot_text(response, started + 0.5)
+    assert time.monotonic() - started < 4
+
+
+def test_a_compressed_response_is_read_whole():
+    text = json.dumps([{"ColliRptNum": str(n)} for n in range(20_000)])
+    body = gzip.compress(text.encode())
+    pieces = [body[i:i + 1000] for i in range(0, len(body), 1000)]
+    url = _serve_once(f"Content-Encoding: gzip\r\nContent-Length: {len(body)}\r\n", pieces, 0)
+    with requests.get(url, timeout=5, stream=True) as response:
+        assert _read_wsdot_text(response, time.monotonic() + 30) == text
+
+
+def test_a_truncated_response_is_a_connection_error():
+    url = _serve_once("Content-Length: 100\r\n", [b"[]"], 0)
+    with requests.get(url, timeout=5, stream=True) as response:
+        with pytest.raises(requests.exceptions.ConnectionError):
+            _read_wsdot_text(response, time.monotonic() + 30)
 
 
 def test_fetch_rejects_start_after_end():

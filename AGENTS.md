@@ -206,9 +206,8 @@ Response 400: { "error": "Invalid mode: must be 100 characters or fewer" }
 Response 400: { "error": "Invalid batch_size: expected a whole number from 1 to 5000" }
 Response 400: { "error": "Failed to read file: expected UTF-8 text" }   (a leading byte order mark is accepted)
 Response 400: { "error": "Failed to parse JSON: <message>" }   (a JSON syntax error gives its position; anything else gets fixed text)
-Response 400: { "error": "Invalid <field> in record <number>" }   (a bad number, or a NUL in a text value)
+Response 400: { "error": "Invalid <field> in record <number>" }   (a bad number, or a NUL or unpaired surrogate in a text value)
 Response 413: { "error": "Request is too large" }   (over 16 MB)
-Response 503: { "error": "The server is busy. Please retry in a minute." }   (every POST endpoint; two already running)
 ```
 
 ### `POST /api/fetch-and-generate-sql` (implemented)
@@ -235,7 +234,6 @@ Response 502: { "error": "WSDOT API request failed (HTTP <status>). Please retry
 Response 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
 Response 502: { "error": "Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out." }
 Response 502: { "error": "WSDOT response is too large. Narrow the date range." }   (over 16 MB)
-Response 503: { "error": "The server is busy. Please retry in a minute." }
 Response 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 ```
 
@@ -319,7 +317,7 @@ It tests the live site; set `SMOKE_URL` for another one. `smoke.yml` runs it aft
   - Frontend Node: dashboard env var `NODE_VERSION=24`
 - Set the backend dashboard Start Command to `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`;
   the reference `render.yaml` does not update the live service. Gunicorn also reads
-  `backend/gunicorn.conf.py` (threaded workers), which needs no dashboard change.
+  `backend/gunicorn.conf.py` (two sync workers), which needs no dashboard change.
 - Static site build command (dashboard): `npm install && npm run build`; publish dir `dist`. The
   `/api/*` → backend rewrite is a **dashboard** rule.
 - The backend root `/` returns 404 (only `/api/...` routes exist). Render's deploy-time probe
