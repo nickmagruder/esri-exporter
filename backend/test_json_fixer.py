@@ -8,10 +8,15 @@ Or directly:
     python test_json_fixer.py
 """
 
+import gzip
 import io
 import os
 import json
 import re
+import runpy
+import socket
+import threading
+import time
 from unittest.mock import Mock, patch
 
 import pytest
@@ -21,7 +26,9 @@ from werkzeug.test import encode_multipart
 from app import (
     MAX_JSON_CONTAINERS,
     MAX_JSON_DEPTH,
+    MAX_JSON_VALUES,
     InvalidRecordError,
+    _read_wsdot_text,
     app,
     fix_malformed_json,
     generate_sql,
@@ -89,6 +96,11 @@ def test_json_fixer():
 # ---------------------------------------------------------------------------
 # generate_sql tests
 # ---------------------------------------------------------------------------
+
+def _wsdot(text):
+    """A streamed WSDOT response with this body."""
+    return Mock(status_code=200, encoding="utf-8", raw=Mock(read1=Mock(side_effect=[text.encode(), b""])))
+
 
 def test_generate_sql_basic_mapping():
     """Output SQL maps WSDOT fields to CrashMap columns per the field mapping spec."""
@@ -389,7 +401,7 @@ def test_fetch_reports_wsdot_timeout():
         "private upstream details"
     )
     for body in (json.dumps(exception), exception):
-        response = Mock(text=body)
+        response = _wsdot(body)
         with patch("app.requests.get", return_value=response):
             result = app.test_client().post(
                 "/api/fetch-and-generate-sql",
@@ -405,7 +417,7 @@ def test_fetch_reports_wsdot_timeout():
 
 def test_fetch_rejects_invalid_wsdot_responses():
     for body in ("not JSON", '{"error": "upstream failure"}', '"unexpected"', "[1]", '[{"ColliRptNum": "1"}, 1]'):
-        response = Mock(text=body)
+        response = _wsdot(body)
         with patch("app.requests.get", return_value=response):
             result = app.test_client().post(
                 "/api/fetch-and-generate-sql",
@@ -427,7 +439,7 @@ def test_fetch_handles_request_timeout_and_valid_payloads():
     assert "narrow" in result.json["error"].lower()
 
     for body in (json.dumps([{"ColliRptNum": "123"}]), json.dumps(json.dumps([{"ColliRptNum": "123"}])), "[]"):
-        response = Mock(text=body)
+        response = _wsdot(body)
         with patch("app.requests.get", return_value=response):
             result = app.test_client().post("/api/fetch-and-generate-sql", json=request_data)
         assert result.status_code == 200
@@ -468,7 +480,7 @@ def test_fetch_request_errors_do_not_leak_details():
 def _post_fetch(**overrides):
     """POST to the fetch endpoint with WSDOT mocked; returns (response, mock_get)."""
     body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231", **overrides}
-    with patch("app.requests.get", return_value=Mock(text='[{"ColliRptNum": "1"}]')) as mock_get:
+    with patch("app.requests.get", return_value=_wsdot('[{"ColliRptNum": "1"}]')) as mock_get:
         result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
     return result, mock_get
 
@@ -637,7 +649,7 @@ def test_fix_json_accepts_json_content_types(content_type):
 def test_fix_json_rejects_deeply_nested_json():
     result = app.test_client().post("/api/fix-json", data="[" * 200_000, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    assert result.json["error"] == "JSON is over the limit of 10 levels, 100000 lists and objects or 1000000 values"
 
 
 def test_fix_json_unexpected_errors_do_not_leak_details():
@@ -694,7 +706,7 @@ def test_upload_accepts_utf8_with_or_without_bom(encoding):
 
 def _nested(levels):
     """JSON text with this many levels: a list holding one record whose value is nested lists."""
-    return '[{"CityName": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"
+    return '[{"Extra": ' + "[" * (levels - 2) + "]" * (levels - 2) + "}]"
 
 
 TOO_DEEP = pytest.mark.parametrize(
@@ -708,7 +720,7 @@ TOO_DEEP = pytest.mark.parametrize(
 def test_upload_rejects_json_nested_too_deeply(text):
     result = _post_upload(content=text.encode())
     assert result.status_code == 400
-    assert result.json["error"] == "Failed to parse JSON: over the limit of 10 levels or 100000 lists and objects"
+    assert result.json["error"] == "Failed to parse JSON: over the limit of 10 levels, 100000 lists and objects or 1000000 values"
 
 
 @TOO_DEEP
@@ -716,7 +728,7 @@ def test_fix_json_rejects_malformed_json_nested_too_deeply(text):
     with patch("app.fix_malformed_json") as spy:
         result = app.test_client().post("/api/fix-json", json={"malformed_json": text})
     assert result.status_code == 400
-    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    assert result.json["error"] == "JSON is over the limit of 10 levels, 100000 lists and objects or 1000000 values"
     spy.assert_not_called()
 
 
@@ -729,7 +741,7 @@ MANY = "[" + "{}," * (MAX_JSON_CONTAINERS - 1) + "{}]"
     ids=["one over", "one over, double-encoded", "escaped brackets"],
 )
 def test_too_many_lists_and_objects_are_rejected(text):
-    message = "over the limit of 10 levels or 100000 lists and objects"
+    message = "over the limit of 10 levels, 100000 lists and objects or 1000000 values"
     result = _post_upload(content=text.encode())
     assert result.status_code == 400
     assert result.json["error"] == f"Failed to parse JSON: {message}"
@@ -766,7 +778,7 @@ def test_limits_apply_to_the_whole_request_body(endpoint, extra):
     with patch("app.requests.get") as mock_get:
         result = app.test_client().post(endpoint, data=body, content_type="application/json")
     assert result.status_code == 400
-    assert result.json["error"] == "JSON is over the limit of 10 levels or 100000 lists and objects"
+    assert result.json["error"] == "JSON is over the limit of 10 levels, 100000 lists and objects or 1000000 values"
     mock_get.assert_not_called()
 
 
@@ -782,7 +794,7 @@ def test_chunked_request_bodies_are_limited(endpoint):
             environ_overrides={"wsgi.input_terminated": True},
         )
 
-    with patch("app.requests.get", return_value=Mock(text="[]")) as mock_get:
+    with patch("app.requests.get", return_value=_wsdot("[]")) as mock_get:
         assert post(3_999_999).status_code == 200
         mock_get.reset_mock()
         result = post(4_000_001)
@@ -800,7 +812,7 @@ def test_nesting_at_the_limit_is_accepted():
 
 
 def test_fetch_rejects_wsdot_response_nested_too_deeply():
-    with patch("app.requests.get", return_value=Mock(status_code=200, text=_nested(11))):
+    with patch("app.requests.get", return_value=_wsdot(_nested(11))):
         result = app.test_client().post(
             "/api/fetch-and-generate-sql",
             json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
@@ -959,6 +971,122 @@ def test_fetch_reports_missing_dates(field, value):
     mock_get.assert_not_called()
 
 
+@pytest.mark.parametrize("start, end, status", [
+    ("20150101", "20251231", 200),
+    ("20150101", "20260101", 200),
+    ("20150101", "20260102", 400),
+    ("20160229", "20270228", 200),
+    ("20160229", "20270301", 400),
+    ("00010101", "99991231", 400),
+])
+def test_fetch_limits_the_date_range(start, end, status):
+    result, mock_get = _post_fetch(start_date=start, end_date=end)
+    assert result.status_code == status
+    assert mock_get.called == (status == 200)
+    if status == 400:
+        assert result.json == {"error": "Date range must be 11 years or less"}
+
+
+def test_fetch_stops_reading_a_response_over_the_size_limit():
+    response = _wsdot("")
+    chunks = iter([b" " * 1_000_000] * 20)
+    response.raw.read1 = Mock(side_effect=chunks)
+    with patch("app.requests.get", return_value=response) as mock_get:
+        result = app.test_client().post(
+            "/api/fetch-and-generate-sql",
+            json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
+        )
+    assert result.status_code == 502
+    assert result.json == {"error": "WSDOT response is too large. Narrow the date range."}
+    assert mock_get.call_args.kwargs["stream"] is True
+    assert len(list(chunks)) == 3
+    response.close.assert_called_once()
+
+
+def test_fetch_stops_reading_after_the_deadline():
+    response = _wsdot("[]")
+    with patch("app.requests.get", return_value=response):
+        with patch("app.time.monotonic", side_effect=[0, 101]):
+            result = app.test_client().post(
+                "/api/fetch-and-generate-sql",
+                json={"mode": "Pedestrian", "start_date": "20250101", "end_date": "20250131"},
+            )
+    assert result.status_code == 504
+    response.close.assert_called_once()
+
+
+def test_too_many_values_are_rejected():
+    text = "[[" + "1," * (MAX_JSON_VALUES + 1) + "1]]"
+    with pytest.raises(ValueError, match="1000000 values"):
+        parse_malformed_json(text)
+
+
+@pytest.mark.parametrize("field", ["ColliRptNum", "Jurisdiction", "CityName", "FullDate", "AgeGroup"])
+@pytest.mark.parametrize("value", ["a\0b", "a\ud800b", ["x"], {}], ids=["null", "surrogate", "list", "object"])
+def test_upload_rejects_unstorable_text(field, value):
+    records = [{"ColliRptNum": "1"}, {"ColliRptNum": "2", field: value}]
+    result = _post_upload(content=json.dumps(records).encode())
+    assert result.status_code == 400
+    assert result.json == {"error": f"Invalid {field} in record 2"}
+
+
+def test_sql_sets_how_backslashes_are_read_before_inserting():
+    sql = generate_sql([{"ColliRptNum": "a\\"}], "Pedestrian")
+    assert sql.index("SET standard_conforming_strings = on;") < sql.index("INSERT INTO")
+    assert "'a\\'" in sql
+
+
+def test_gunicorn_runs_two_sync_workers():
+    config = runpy.run_path(os.path.join(os.path.dirname(__file__), "gunicorn.conf.py"))
+    assert config["workers"] == 2
+    assert "worker_class" not in config
+
+
+def _serve_once(headers, pieces, pause):
+    """Answer one HTTP request on localhost, sending the body a piece at a time; returns the URL."""
+    server = socket.create_server(("127.0.0.1", 0))
+    server.settimeout(10)
+
+    def serve():
+        with server, server.accept()[0] as client:
+            client.recv(65536)
+            try:
+                client.sendall(f"HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n".encode())
+                for piece in pieces:
+                    client.sendall(piece)
+                    time.sleep(pause)
+            except OSError:
+                pass  # The reader gave up.
+
+    threading.Thread(target=serve, daemon=True).start()
+    return f"http://127.0.0.1:{server.getsockname()[1]}/"
+
+
+def test_deadline_applies_to_a_slowly_trickled_response():
+    url = _serve_once("Content-Length: 100\r\n", [b" "] * 100, 0.1)
+    started = time.monotonic()
+    with requests.get(url, timeout=5, stream=True) as response:
+        with pytest.raises(requests.exceptions.Timeout):
+            _read_wsdot_text(response, started + 0.5)
+    assert time.monotonic() - started < 4
+
+
+def test_a_compressed_response_is_read_whole():
+    text = json.dumps([{"ColliRptNum": str(n)} for n in range(20_000)])
+    body = gzip.compress(text.encode())
+    pieces = [body[i:i + 1000] for i in range(0, len(body), 1000)]
+    url = _serve_once(f"Content-Encoding: gzip\r\nContent-Length: {len(body)}\r\n", pieces, 0)
+    with requests.get(url, timeout=5, stream=True) as response:
+        assert _read_wsdot_text(response, time.monotonic() + 30) == text
+
+
+def test_a_truncated_response_is_a_connection_error():
+    url = _serve_once("Content-Length: 100\r\n", [b"[]"], 0)
+    with requests.get(url, timeout=5, stream=True) as response:
+        with pytest.raises(requests.exceptions.ConnectionError):
+            _read_wsdot_text(response, time.monotonic() + 30)
+
+
 def test_fetch_rejects_start_after_end():
     result, mock_get = _post_fetch(start_date="20250102", end_date="20250101")
     assert result.status_code == 400
@@ -1026,7 +1154,7 @@ def test_upload_rejects_invalid_numbers(field, value):
 
 def test_fetch_rejects_invalid_numbers(caplog):
     body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
-    wsdot = Mock(text='[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "bad-value"}]')
+    wsdot = _wsdot('[{"ColliRptNum": "1"}, {"ColliRptNum": "2", "Latitude": "bad-value"}]')
     with patch("app.requests.get", return_value=wsdot):
         result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
     assert result.status_code == 502
@@ -1051,7 +1179,7 @@ def test_upload_does_not_return_the_exception_text():
 
 def test_fetch_does_not_return_the_exception_text():
     body = {"mode": "Pedestrian", "start_date": "20250101", "end_date": "20251231"}
-    with patch("app.requests.get", return_value=Mock(text="[]")):
+    with patch("app.requests.get", return_value=_wsdot("[]")):
         with patch("app.generate_sql", side_effect=_invalid_record_with_other_text()):
             result = app.test_client().post("/api/fetch-and-generate-sql", json=body)
     assert result.status_code == 502

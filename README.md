@@ -60,7 +60,7 @@ cd backend
 python -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-python app.py              # Runs at http://localhost:5000
+python app.py              # Runs at http://localhost:5000 (FLASK_DEBUG=true for reload and debugger)
 ```
 
 ### 2. Frontend
@@ -146,6 +146,18 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - `render.yaml` and `netlify.toml` install the frontend with `npm ci`
 - Dependabot's `python` group auto-merges only when `requirements-dev.txt` is the one file changed
 - Bumped version to 1.1.19.
+
+### 2027-01-02 — Backend limits and input handling
+
+- `POST /api/fetch-and-generate-sql` accepts a date range of at most 11 years and stops reading a WSDOT
+  response over 16 MB or after 100 seconds
+- `backend/gunicorn.conf.py` runs two API workers, so one export doesn't hold up other requests
+- Both SQL endpoints reject a text value that is a list or object or holds a NUL
+  character or unpaired surrogate, and the script now sets `standard_conforming_strings` before its
+  inserts
+- JSON with more than 1,000,000 values is rejected
+- `python app.py` starts with Flask's debugger off unless `FLASK_DEBUG=true`
+- Bumped version to 1.1.18.
 
 ### 2027-01-01 — Frontend Node requirement
 

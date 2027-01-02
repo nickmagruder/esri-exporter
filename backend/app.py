@@ -3,6 +3,7 @@ try:
     from flask_cors import CORS
     from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
     import requests
+    import urllib3
 
     FLASK_AVAILABLE = True
 except ImportError:
@@ -12,6 +13,7 @@ except ImportError:
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 
 def fix_malformed_json(malformed_json_string):
@@ -87,11 +89,15 @@ def fix_malformed_json(malformed_json_string):
 MAX_JSON_DEPTH = 10
 # One object per record: about 22,400 for all pedestrian records from 2015 to 2025.
 MAX_JSON_CONTAINERS = 100_000
-_JSON_LIMIT_ERROR = f"over the limit of {MAX_JSON_DEPTH} levels or {MAX_JSON_CONTAINERS} lists and objects"
+# Numbers, strings and other single values take memory too. Counted by their commas: about 15 per record.
+MAX_JSON_VALUES = 1_000_000
+_JSON_LIMIT_ERROR = (
+    f"over the limit of {MAX_JSON_DEPTH} levels, {MAX_JSON_CONTAINERS} lists and objects or {MAX_JSON_VALUES} values"
+)
 
 
 class JsonLimitError(ValueError):
-    """The JSON is over MAX_JSON_DEPTH or MAX_JSON_CONTAINERS."""
+    """The JSON is over MAX_JSON_DEPTH, MAX_JSON_CONTAINERS or MAX_JSON_VALUES."""
 
 
 def _is_too_deep(data):
@@ -135,8 +141,8 @@ def parse_malformed_json(malformed_json_string):
 
 
 def _load_json(text):
-    """Parse text, unless it has too many brackets. Counts first, as parsed empty lists take 40 times the space."""
-    if text.count("[") + text.count("{") > MAX_JSON_CONTAINERS:
+    """Parse text, unless it has too many brackets or commas. Counts first: parsed data takes many times the space."""
+    if text.count("[") + text.count("{") > MAX_JSON_CONTAINERS or text.count(",") > MAX_JSON_VALUES:
         raise JsonLimitError(_JSON_LIMIT_ERROR)
     return json.loads(text)
 
@@ -155,7 +161,7 @@ def read_request_json():
         if request.content_length is None and len(body) >= request.max_content_length:
             raise RequestEntityTooLarge()
         # One more than the limit, for the request's own object around malformed_json.
-        if body.count(b"[") + body.count(b"{") > MAX_JSON_CONTAINERS + 1:
+        if body.count(b"[") + body.count(b"{") > MAX_JSON_CONTAINERS + 1 or body.count(b",") > MAX_JSON_VALUES:
             raise JsonLimitError(_JSON_LIMIT_ERROR)
     try:
         data = request.get_json()
@@ -185,9 +191,25 @@ def _invalid_record_message(field, number):
     return f"Invalid {field} in record {number}"
 
 
+_TEXT_FIELDS = (
+    "ColliRptNum",
+    "Jurisdiction",
+    "RegionName",
+    "CountyName",
+    "CityName",
+    "FullDate",
+    "FullTime",
+    "MostSevereInjuryType",
+    "AgeGroup",
+)
+
+
+_UNSTORABLE_TEXT = re.compile("[\0\ud800-\udfff]")
+
+
 class InvalidRecordError(ValueError):
     """
-    A record has a value that isn't a valid number for its column.
+    A record has a value its column can't hold.
 
     Endpoints build their response from field and number, never from the exception's text.
     """
@@ -211,7 +233,8 @@ def generate_sql(records, mode, batch_size=500):
         str: A SQL script with batched INSERT ... guarded ON CONFLICT DO UPDATE statements.
 
     Raises:
-        InvalidRecordError: If a numeric field isn't a number within its column's range.
+        InvalidRecordError: If a numeric field isn't a number within its column's range, or a text field has a NUL,
+            an unpaired surrogate, a list or an object.
     """
 
     def sql_str(value):
@@ -252,6 +275,12 @@ def generate_sql(records, mode, batch_size=500):
             return "NULL"
 
     def row_values(number, rec):
+        # A text column holds one value. PostgreSQL text can't hold a NUL, and an unpaired
+        # surrogate can't be written as UTF-8.
+        for field in _TEXT_FIELDS:
+            value = rec.get(field)
+            if value is not None and (isinstance(value, (list, dict)) or _UNSTORABLE_TEXT.search(str(value))):
+                raise InvalidRecordError(field, number)
         involved_persons = sql_num(rec, number, "InvolvedPersons", 0, 32767, (int,))
         lat = sql_num(rec, number, "Latitude", -90, 90)
         lng = sql_num(rec, number, "Longitude", -180, 180)
@@ -304,6 +333,8 @@ def generate_sql(records, mode, batch_size=500):
         f"-- Mode: {mode}\n"
         f"-- Generated: {generated_date}\n"
         f"-- Records: {len(records)}\n\n"
+        # The quoting in sql_str() counts on backslashes being ordinary characters.
+        f"SET standard_conforming_strings = on;\n\n"
     )
 
     parts = [header]
@@ -313,6 +344,9 @@ def generate_sql(records, mode, batch_size=500):
     batch_keys = set()
     for number, rec in enumerate(records, 1):
         key = rec.get("ColliRptNum")
+        # A list or object can't go in the set of keys, and this runs before row_values() sees it.
+        if isinstance(key, (list, dict)):
+            raise InvalidRecordError("ColliRptNum", number)
         if batch and (len(batch) >= batch_size or key in batch_keys):
             batches.append(batch)
             batch = []
@@ -349,6 +383,45 @@ _JSON_OBJECT_ERROR = "Request body must be a JSON object"
 _INVALID_JSON_ERROR = "Request body must be valid JSON"
 _CONTENT_TYPE_ERROR = "Content-Type must be application/json"
 _BATCH_SIZE_ERROR = f"Invalid batch_size: expected a whole number from 1 to {MAX_BATCH_SIZE}"
+# WSDOT's tool goes back 10 years; with the current year that is 11.
+MAX_RANGE_YEARS = 11
+MAX_WSDOT_MB = MAX_UPLOAD_MB
+# Under gunicorn's --timeout 120, which kills the worker for a request that runs longer. A read that
+# goes quiet near the deadline can still run into that, as requests allows it 60 seconds.
+WSDOT_DEADLINE_SECONDS = 100
+
+
+class WsdotResponseTooLarge(Exception):
+    """The WSDOT response is over MAX_WSDOT_MB."""
+
+
+def _read_wsdot_text(response, deadline):
+    """
+    Return the text of a streamed response, stopping at MAX_WSDOT_MB or the deadline.
+
+    read1() returns what has arrived instead of waiting to fill a chunk, so a slow stream can't
+    put off the deadline check. requests' own timeout covers each read. Reading response.raw
+    raises urllib3's exceptions, which are turned into requests' here.
+    """
+    body = bytearray()
+    while True:
+        try:
+            chunk = response.raw.read1(65536, decode_content=True)
+        except urllib3.exceptions.ReadTimeoutError as e:
+            raise requests.exceptions.Timeout() from e
+        except urllib3.exceptions.HTTPError as e:
+            raise requests.exceptions.ConnectionError() from e
+        if not chunk:
+            break
+        body += chunk
+        if len(body) > MAX_WSDOT_MB * 1_000_000:
+            raise WsdotResponseTooLarge()
+        if time.monotonic() > deadline:
+            raise requests.exceptions.Timeout()
+    try:
+        return body.decode(response.encoding or "utf-8", errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
 
 
 def parse_batch_size(value):
@@ -571,7 +644,7 @@ if FLASK_AVAILABLE:
         Request: application/json
           mode        - "Pedestrian" | "Bicyclist" (required)
           start_date  - "YYYYMMDD" (required)
-          end_date    - "YYYYMMDD" (required, not before start_date)
+          end_date    - "YYYYMMDD" (required, not before start_date, at most 11 years after it)
           batch_size  - rows per INSERT statement, 1 to 5000 (optional, default 500)
 
         Returns 200: Content-Disposition attachment — .sql file download
@@ -581,6 +654,7 @@ if FLASK_AVAILABLE:
         Returns 400: { "error": "Unrecognized mode: ..." }
         Returns 400: { "error": "Invalid <mode|start_date|end_date|batch_size>: ..." }
         Returns 400: { "error": "start_date must not be after end_date" }
+        Returns 400: { "error": "Date range must be 11 years or less" }
         Returns 400: { "error": "JSON is over the limit of ..." }
         Returns 413: { "error": "Request is too large" } for a body over MAX_REQUEST_MB
         Returns 415: { "error": "Content-Type must be application/json" }
@@ -588,6 +662,7 @@ if FLASK_AVAILABLE:
                      (HTTP status shown only when WSDOT answered; otherwise no suffix)
         Returns 502: { "error": "WSDOT returned an invalid response. Please retry or narrow the date range." }
         Returns 502: { "error": "Invalid <field> in record <number> from WSDOT. Narrow the date range to leave it out." }
+        Returns 502: { "error": "WSDOT response is too large. Narrow the date range." }
         Returns 504: { "error": "WSDOT request timed out. Please retry or narrow the date range." }
 
         Exception details and upstream bodies are logged server-side, never returned.
@@ -640,6 +715,9 @@ if FLASK_AVAILABLE:
 
         if first_day > last_day:
             return jsonify({"error": "start_date must not be after end_date"}), 400
+        span = (last_day.year - first_day.year, last_day.month, last_day.day)
+        if span > (MAX_RANGE_YEARS, first_day.month, first_day.day):
+            return jsonify({"error": f"Date range must be {MAX_RANGE_YEARS} years or less"}), 400
 
         wsdot_params = {
             "rptCategory": "Pedestrians and Pedacyclists",
@@ -651,9 +729,15 @@ if FLASK_AVAILABLE:
             "reportEndDate": end_date,
         }
 
+        deadline = time.monotonic() + WSDOT_DEADLINE_SECONDS
+        wsdot_resp = None
         try:
-            wsdot_resp = requests.get(_WSDOT_BASE_URL, params=wsdot_params, timeout=60)
+            wsdot_resp = requests.get(_WSDOT_BASE_URL, params=wsdot_params, timeout=60, stream=True)
             wsdot_resp.raise_for_status()
+            wsdot_text = _read_wsdot_text(wsdot_resp, deadline)
+        except WsdotResponseTooLarge:
+            app.logger.warning("WSDOT response over %s MB (rpt=%s)", MAX_WSDOT_MB, rpt_name)
+            return jsonify({"error": "WSDOT response is too large. Narrow the date range."}), 502
         except requests.exceptions.Timeout:
             app.logger.warning("WSDOT request timed out (rpt=%s)", rpt_name)
             return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
@@ -663,9 +747,13 @@ if FLASK_AVAILABLE:
             status = getattr(getattr(e, "response", None), "status_code", None)
             suffix = f" (HTTP {status})" if status else ""
             return jsonify({"error": f"WSDOT API request failed{suffix}. Please retry."}), 502
+        finally:
+            # A streamed response holds its connection until closed.
+            if wsdot_resp is not None:
+                wsdot_resp.close()
 
         try:
-            records = parse_malformed_json(wsdot_resp.text)
+            records = parse_malformed_json(wsdot_text)
         except ValueError as e:
             app.logger.warning("WSDOT response not parseable (rpt=%s): %r", rpt_name, e)
             records = None
@@ -673,11 +761,11 @@ if FLASK_AVAILABLE:
         if not isinstance(records, list) or not all(isinstance(rec, dict) for rec in records):
             app.logger.warning(
                 "WSDOT returned an unusable payload (rpt=%s, status=%s): %.200r",
-                rpt_name, wsdot_resp.status_code, wsdot_resp.text,
+                rpt_name, wsdot_resp.status_code, wsdot_text,
             )
             # WSDOT reports SQL timeouts as HTTP 200 with an exception string, so match the
             # text. Only reached after the payload failed to parse as a list of records.
-            if "timeout expired" in wsdot_resp.text.lower():
+            if "timeout expired" in wsdot_text.lower():
                 return jsonify({"error": "WSDOT request timed out. Please retry or narrow the date range."}), 504
             return jsonify({"error": "WSDOT returned an invalid response. Please retry or narrow the date range."}), 502
 
@@ -697,7 +785,8 @@ if FLASK_AVAILABLE:
 if __name__ == "__main__":
     if FLASK_AVAILABLE:
         port = int(os.environ.get("PORT", 5000))
-        debug = os.environ.get("FLASK_DEBUG", "true").lower() == "true"
+        # Off unless asked for: the debugger runs code, and this listens on every interface.
+        debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
         app.run(host="0.0.0.0", port=port, debug=debug)
     else:
         # Standalone usage example if Flask is not available
