@@ -141,7 +141,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | File | Purpose |
 | --- | --- |
 | `backend/app.py` | Flask app — `parse_malformed_json()`, `fix_malformed_json()`, `generate_sql()` + API endpoints |
-| `backend/requirements.in`, `backend/requirements.txt` | Direct Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) and the hash-locked file compiled from them with the `uv pip compile` command in its header. Edit `requirements.in`, then recompile; don't edit `requirements.txt` by hand |
+| `backend/requirements.in`, `backend/requirements.txt` | Direct Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) and the hash-locked file compiled from them with the `uv pip compile` command in its header. Edit `requirements.in`, then recompile; don't edit `requirements.txt` by hand. A recompile keeps existing pins; add `--upgrade` or `--upgrade-package <name>` to move them |
 | `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
