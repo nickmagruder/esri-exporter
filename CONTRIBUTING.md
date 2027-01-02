@@ -44,8 +44,9 @@ below, and [`AGENTS.md`](AGENTS.md) holds the agent-facing version.
 
 ### Backend (Python)
 
-- Python 3.14 (`backend/.python-version`), Flask; keep dependencies pinned
-  in `requirements.txt` (test tools in `requirements-dev.txt`).
+- Python 3.14 (`backend/.python-version`), Flask; pin direct dependencies in
+  `requirements.in` and recompile `requirements.txt` with the command in its
+  header (test tools in `requirements-dev.txt`).
 - `ruff check .` passes (`backend/ruff.toml`).
 - Values reach generated SQL only through the quoting helpers in
   `generate_sql`; never format a value straight into SQL.

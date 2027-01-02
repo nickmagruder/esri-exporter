@@ -141,7 +141,7 @@ statements; doing so raises `ERROR: cannot insert a non-DEFAULT value into colum
 | File | Purpose |
 | --- | --- |
 | `backend/app.py` | Flask app — `parse_malformed_json()`, `fix_malformed_json()`, `generate_sql()` + API endpoints |
-| `backend/requirements.txt` | Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) |
+| `backend/requirements.in`, `backend/requirements.txt` | Direct Python deps (Flask, Werkzeug, Flask-Cors, Gunicorn, requests) and the hash-locked file compiled from them with the `uv pip compile` command in its header. Edit `requirements.in`, then recompile; don't edit `requirements.txt` by hand |
 | `backend/test_json_fixer.py` | Unit tests for the JSON parsing, `generate_sql()` and the endpoints |
 | `backend/test_e2e.py` | End-to-end integration tests (live WSDOT API calls, both modes) |
 | `backend/seattle short.txt` | Sample malformed WSDOT response for testing |
@@ -315,7 +315,8 @@ It tests the live site; set `SMOKE_URL` for another one. `smoke.yml` runs it aft
   - Frontend Node: dashboard env var `NODE_VERSION=24`
 - Set the backend dashboard Start Command to `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`;
   the reference `render.yaml` does not update the live service.
-- Static site build command (dashboard): `npm install && npm run build`; publish dir `dist`. The
+- Static site build command (dashboard): `npm install && npm run build` (`render.yaml` and
+  `netlify.toml` use `npm ci`; change the dashboard to match); publish dir `dist`. The
   `/api/*` → backend rewrite is a **dashboard** rule.
 - The backend root `/` returns 404 (only `/api/...` routes exist). Render's deploy-time probe
   (`HEAD /`) also gets a 404, which is harmless. `GET /api` is the health check.

@@ -23,7 +23,7 @@ services:
     runtime: static
     name: esri-exporter-frontend
     rootDir: ./frontend
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     envVars:
       - key: NODE_VERSION

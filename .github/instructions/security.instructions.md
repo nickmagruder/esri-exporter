@@ -1,5 +1,5 @@
 ---
-applyTo: 'backend/app.py,backend/requirements.txt,frontend/vite.config.ts,render.yaml,.github/workflows/**'
+applyTo: 'backend/app.py,backend/requirements.in,backend/requirements.txt,frontend/vite.config.ts,render.yaml,.github/workflows/**'
 ---
 
 # Security-critical code

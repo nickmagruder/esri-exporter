@@ -58,7 +58,9 @@ jobs:
       - name: Backend lint and unit tests (with coverage report)
         working-directory: backend
         run: |
-          pip install -r requirements.txt -r requirements-dev.txt
+          # Two commands: requirements.txt carries hashes, which puts pip in hash-checking mode.
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
           ruff check .
           pytest -W error test_json_fixer.py --cov=. --cov-report=term
 

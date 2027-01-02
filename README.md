@@ -1,6 +1,6 @@
 # CrashMap Data Pipeline
 
-**Version:** 1.1.17
+**Version:** 1.1.19
 
 > A full-stack web tool for importing Washington State pedestrian and bicyclist crash data from the WSDOT collision API into CrashMap's PostgreSQL database.
 
@@ -138,6 +138,14 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 ---
 
 ## Changelog
+
+### 2027-01-02 — Locked installs
+
+- `backend/requirements.txt` is now compiled from `backend/requirements.in` with every dependency
+  and its hash, so pip installs exactly what was locked
+- `render.yaml` and `netlify.toml` install the frontend with `npm ci`
+- Dependabot's `python` group auto-merges only when `requirements-dev.txt` is the one file changed
+- Bumped version to 1.1.19.
 
 ### 2027-01-01 — Frontend Node requirement
 

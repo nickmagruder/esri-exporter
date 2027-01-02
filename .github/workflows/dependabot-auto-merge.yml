@@ -1,7 +1,8 @@
 name: dependabot-auto-merge
 
 # Turns on auto-merge for Dependabot PRs that only bump devDependencies by a
-# patch version, in the dev-patch, repo-tooling and python groups. It runs its
+# patch version, in the dev-patch, repo-tooling and python groups. A python
+# group PR must also change nothing but backend/requirements-dev.txt. It runs its
 # own dependency review first, since only `check` is a required status check: a
 # patch that adds a high or critical advisory never gets auto-merge. The
 # ruleset's required `check` job still has to pass before GitHub merges.
@@ -94,6 +95,14 @@ jobs:
               (d) => d.updateType === "version-update:semver-patch" && d.dependencyType === "direct:development");
             process.stdout.write(ok ? "yes" : "no");
           ')
+          # The python group mixes deployed and test dependencies, so go by the files.
+          if [ "$eligible" = "yes" ] && [ "$GROUP" = "python" ]; then
+            # Assigned first, so a failed lookup fails the job.
+            files=$(gh pr diff "$PR_URL" --name-only)
+            if [ "$files" != "backend/requirements-dev.txt" ]; then
+              eligible=no
+            fi
+          fi
           if [ "$eligible" = "yes" ]; then
             gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
           else
