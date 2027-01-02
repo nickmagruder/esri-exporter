@@ -467,7 +467,8 @@ WHERE crashdata."Mode" = EXCLUDED."Mode"
   places Render reads directly:
   - Python: `backend/.python-version` (3.14.3)
   - Node: `NODE_VERSION=24`, set in the static site's dashboard environment
-- Static site build command: `npm install && npm run build`; publish directory `dist`.
+- Static site build command: `npm install && npm run build` in the dashboard (`render.yaml` and
+  `netlify.toml` use `npm ci`; change the dashboard to match); publish directory `dist`.
 - Set the backend's **Start Command** in the Render dashboard to
   `gunicorn --timeout 120 --bind 0.0.0.0:$PORT app:app`; changing `render.yaml` alone does not
   update the live service. Gunicorn also reads `backend/gunicorn.conf.py` (two sync workers), which
@@ -584,8 +585,8 @@ issues.
 
 | Tool | Purpose | Notes |
 | --- | --- | --- |
-| `requests` | WSDOT API calls | Pinned in `backend/requirements.txt` |
-| `urllib3` | Reading the WSDOT response as it arrives | Pinned in `backend/requirements.txt` |
+| `requests` | WSDOT API calls | Pinned in `backend/requirements.in`, hash-locked in `requirements.txt` |
+| `urllib3` | Reading the WSDOT response as it arrives | Pinned in `backend/requirements.in`, hash-locked in `requirements.txt` |
 | `json` (stdlib) | JSON parsing | Used in `parse_malformed_json()` and `fix_malformed_json()` |
 | `io` / `werkzeug` | File upload handling (fallback) | Flask provides via `request.files` |
 | `datetime` (stdlib) | Date formatting | For header comment timestamps |
