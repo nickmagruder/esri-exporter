@@ -29,7 +29,7 @@ ready to run against CrashMap's PostgreSQL database on Render.
 - **Non-destructive.** Guarded upserts refresh matching modes and preserve Pedestrian
   records when a crash appears in both reports.
 - **Minimal dependencies.** SQL generation uses only Python's standard library. Only `requests`
-  is added for the WSDOT API calls.
+  and `urllib3` are added for the WSDOT API calls.
 
 ### Source → Destination
 
@@ -555,7 +555,7 @@ For cases where direct API fetch is unavailable. The UI doesn't call it; use `cu
 
 **Response 200:** Same `.sql` file download as primary endpoint. The filename uses a slug of `mode` (`a-z`, `0-9` and hyphens, 50 characters at most, `other` if nothing is left); the SQL keeps `mode` as sent.
 
-**Response 400:** `{ "error": "Missing required field: mode" }` (or `file`), or a message for an invalid `mode` (contains a newline or a NUL, or is over 100 characters) or `batch_size`. A number that isn't valid for its column gives `Invalid <field> in record <number>`. A bad file gives `Failed to read file: expected UTF-8 text` (a leading byte order mark is accepted) or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
+**Response 400:** `{ "error": "Missing required field: mode" }` (or `file`), or a message for an invalid `mode` (contains a newline or a NUL, or is over 100 characters) or `batch_size`. A number that isn't valid for its column, or a text value that is a list or object or has a NUL or unpaired surrogate, gives `Invalid <field> in record <number>`. A bad file gives `Failed to read file: expected UTF-8 text` (a leading byte order mark is accepted) or `Failed to parse JSON: <message>`. The parse message gives the position of a JSON syntax error; a file that is over a JSON limit, holds an integer too long for Python, isn't a list or has a record that isn't an object gets fixed text.
 
 **Response 413:** `{ "error": "Request is too large" }`, for a request over 16 MB. All pedestrian records for 2015 to 2025 are about 12 MB as WSDOT sends them.
 

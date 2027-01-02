@@ -233,7 +233,7 @@ def generate_sql(records, mode, batch_size=500):
         str: A SQL script with batched INSERT ... guarded ON CONFLICT DO UPDATE statements.
 
     Raises:
-        InvalidRecordError: If a numeric field isn't a number within its column's range, or a text field has a NUL
+        InvalidRecordError: If a numeric field isn't a number within its column's range, or a text field has a NUL,
             an unpaired surrogate, a list or an object.
     """
 

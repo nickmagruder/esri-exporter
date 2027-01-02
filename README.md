@@ -144,8 +144,9 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 for full request/response schemas.
 - `POST /api/fetch-and-generate-sql` accepts a date range of at most 11 years and stops reading a WSDOT
   response over 16 MB or after 100 seconds
 - `backend/gunicorn.conf.py` runs two API workers, so one export doesn't hold up other requests
-- Both SQL endpoints reject a NUL character or unpaired surrogate in a text value, and the script now sets
-  `standard_conforming_strings` before its inserts
+- Both SQL endpoints reject a text value that is a list or object or holds a NUL
+  character or unpaired surrogate, and the script now sets `standard_conforming_strings` before its
+  inserts
 - JSON with more than 1,000,000 values is rejected
 - `python app.py` starts with Flask's debugger off unless `FLASK_DEBUG=true`
 - Bumped version to 1.1.18.
